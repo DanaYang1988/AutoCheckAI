@@ -25,4 +25,11 @@ AutoCheck AI：iPhone 拍照识别汽车白车身/总装零部件，检测漏装
 
 ## 里程碑
 
-M0 脚手架 ✅ → M1 领域类型 → M2 规则引擎 → M3 演示器+质量门+CLI → M4 记录序列化 → M5 App 骨架 → M6 检测链路 UI → M7 打磨。每里程碑先说明方案再编码，完成判据见 README 与计划。
+M0-M6 代码完成，M7 进行中。M1-M4（Core）待 Windows swift test 验证；M5-M6（App 层）待 macOS CI 编译验证。每里程碑先说明方案再编码，完成判据见 README 与计划。
+
+## 新增约定（M6 起）
+
+- 检测链路导航：WorkbenchView 持有 [WorkbenchRoute] 路径 + InspectionFlowModel（@Observable）流程数据；路径只描述步骤，数据不放导航参数
+- 质量门失败仍要检测：InspectionFlowModel 在引擎结果上附加 imageQualityPoor 问题并把裁决抬到至少 review（判定矩阵第 14 行，App 侧组合，引擎保持纯）
+- 图片坐标：所有归一化坐标以"视觉正立图像"为基准（UIImage.normalizedOrientation 先归一化），否则竖拍图检测框画歪
+- vImage Planar8 卷积输出饱和钳制+边界伪值：质量门阈值须按真机标定；跨实现对照测试只验证"阶"
