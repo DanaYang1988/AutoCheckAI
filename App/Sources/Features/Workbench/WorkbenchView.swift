@@ -1,23 +1,30 @@
 import SwiftUI
 import SwiftData
 
-/// 工作台：检测主链路入口（车型选择 → 清单 → 相机 → 质量门 → 预览 → 结果，M6 接入）。
-/// M5 为骨架：展示最近车型与检测入口占位。
+/// 工作台：检测主链路入口与导航编排。
+/// 导航路径（WorkbenchRoute）只描述步骤，流程数据在 InspectionFlowModel。
 struct WorkbenchView: View {
     @Environment(AppState.self) private var appState
+    @Environment(\.modelContext) private var modelContext
     @Query(sort: \VehicleModelEntity.code) private var vehicles: [VehicleModelEntity]
 
+    @State private var path: [WorkbenchRoute] = []
+    @State private var flow = InspectionFlowModel()
+
+    /// 检测链路基础步数：[车型选择, 零件清单, 相机]
+    private let cameraStepIndex = 2
+
     var body: some View {
-        NavigationStack {
+        NavigationStack(path: $path) {
             ScrollView {
                 VStack(spacing: 20) {
                     if appState.isDemoMode {
-                        // 演示模式声明放最显眼位置
                         DemoBannerCard()
                     }
 
                     Button {
-                        // M6：进入车型选择
+                        flow.reset()
+                        path.append(.vehicleSelection)
                     } label: {
                         Label("workbench.startInspection", systemImage: "camera.viewfinder")
                             .font(.title3.bold())
@@ -25,10 +32,6 @@ struct WorkbenchView: View {
                             .padding(.vertical, 14)
                     }
                     .buttonStyle(.borderedProminent)
-                    .disabled(true) // M6 接入检测链路后启用
-                    Text("workbench.comingSoon")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
 
                     VStack(alignment: .leading, spacing: 12) {
                         Text("workbench.recentVehicles")
@@ -58,6 +61,76 @@ struct WorkbenchView: View {
                     }
                 }
             }
+            .navigationDestination(for: WorkbenchRoute.self) { route in
+                destination(for: route)
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func destination(for route: WorkbenchRoute) -> some View {
+        switch route {
+        case .vehicleSelection:
+            VehicleSelectionView(flow: flow) {
+                path.append(.checklist)
+            }
+
+        case .checklist:
+            if let ruleSet = flow.ruleSet {
+                PartsChecklistView(ruleSet: ruleSet) {
+                    // 开拍前清掉上一轮拍摄产物（保留车型/规则集选择）
+                    flow.reset()
+                    path.append(.camera)
+                }
+            } else {
+                ContentUnavailableView("checklist.noRuleset", systemImage: "exclamationmark.triangle")
+            }
+
+        case .camera:
+            CaptureFlowView(flow: flow) {
+                // 拍摄 + 质量门完成：合格进预览，不合格进质量门结果页
+                if flow.qualityDecision?.verdict == .pass {
+                    path.append(.preview)
+                } else {
+                    path.append(.qualityGate)
+                }
+            }
+
+        case .qualityGate:
+            QualityGateResultView(flow: flow,
+                onRetake: {
+                    popToCamera()
+                },
+                onContinue: {
+                    path.append(.preview)
+                })
+
+        case .preview:
+            PhotoPreviewView(flow: flow,
+                onRetake: {
+                    flow.reset()
+                    popToCamera()
+                },
+                onFinished: {
+                    path.append(.inspectionResult)
+                })
+
+        case .inspectionResult:
+            InspectionResultView(flow: flow,
+                onFinish: {
+                    path.removeLast(path.count)
+                },
+                onRetake: {
+                    flow.reset()
+                    popToCamera()
+                })
+        }
+    }
+
+    /// 弹回相机步骤（保留 [车型选择, 零件清单, 相机] 前缀）
+    private func popToCamera() {
+        if path.count > cameraStepIndex + 1 {
+            path.removeLast(path.count - cameraStepIndex - 1)
         }
     }
 }
@@ -75,7 +148,7 @@ private struct DemoBannerCard: View {
     }
 }
 
-/// 车型卡片（M6 车型选择页复用）
+/// 车型卡片（工作台与车型选择页共用）
 struct VehicleCard: View {
     let vehicle: VehicleModelEntity
 

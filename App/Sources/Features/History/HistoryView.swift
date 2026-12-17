@@ -14,11 +14,16 @@ struct HistoryView: View {
                     ContentUnavailableView("history.empty", systemImage: "clock")
                 } else {
                     List(records) { record in
-                        HistoryRow(record: record)
+                        NavigationLink(value: record) {
+                            HistoryRow(record: record)
+                        }
                     }
                 }
             }
             .navigationTitle("tab.history")
+            .navigationDestination(for: InspectionRecordEntity.self) { record in
+                HistoryDetailView(record: record)
+            }
         }
     }
 }
