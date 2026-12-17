@@ -1,0 +1,24 @@
+# Xcode / Apple
+*.xcodeproj
+xcuserdata/
+DerivedData/
+build/
+*.xcresult
+*.xcuserstate
+.DS_Store
+
+# xcodegen 从 project.yml 生成的 Info.plist
+App/Info.plist
+
+# SwiftPM
+.build/
+.swiftpm/
+Package.resolved
+
+# Windows
+Thumbs.db
+Desktop.ini
+
+# 杂项
+*.swp
+*.orig

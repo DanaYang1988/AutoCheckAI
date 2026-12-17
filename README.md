@@ -1,0 +1,86 @@
+# AutoCheck AI
+
+通过 iPhone 摄像头拍照，识别汽车白车身与总装零部件，自动检测**漏装、错装、多装、少装、相似零件、安装位置与方向**的工业 AI 质量检测 App。
+
+> ⚠️ **演示模式声明**：当前阶段尚未接入真实训练模型。App 内置"演示检测器"按可选场景脚本（正常/漏装/错装/相似件/遮挡/多装/位置偏移/方向装反）生成检测输入，界面全程显示橙色"演示模式"横幅，历史记录带"演示"章，演示数据绝不与真实检测结果混淆。**规则引擎（装配判定逻辑）是真实完整实现**，与识别层完全分离。
+
+## 技术栈
+
+Swift · SwiftUI · AVFoundation · Vision · Core ML（预留）· SwiftData · iOS 17+ · 中英双语
+
+## 核心原则
+
+- **识别与规则分离**：AI 检测器（`DetectionService` 协议，可替换）只输出检测框、置信度与 top-K 候选；装配判定全部由规则引擎（`DefaultRuleEngine` 纯函数）完成
+- **低置信度绝不自动 OK**：任何低置信问题存在时裁决封顶为"需要复核"，由聚合函数硬保证
+- **区分三种"没有"**：未检测到 / 被遮挡 / 真正漏装（锚点件机制，见 Docs/rule-engine.md）
+- **全程留痕**：每条记录保存图片、时间、车型、规则版本、模型版本、演示标记
+- **本地优先**：原始图片只存本机（Application Support/Inspections/），默认不上传云端
+
+## 目录结构
+
+```
+AutoCheckAI/
+├── project.yml                  # XcodeGen 工程定义（.xcodeproj 生成物不入库）
+├── .github/workflows/           # core-windows.yml（swift test）+ ios-macos.yml（编译后盾）
+├── Docs/                        # 架构 / 规则矩阵 / 环境搭建 / 真机验证清单
+├── Packages/
+│   ├── AutoCheckCore/           # 纯逻辑 SPM 包（Windows 可编译验证）
+│   │   ├── Sources/AutoCheckCore/    # Domain/Geometry/Detection/Quality/Rules/Demo/Records
+│   │   └── Tests/AutoCheckCoreTests/ # 规则引擎全矩阵等单测
+│   └── AutoCheckCLI/            # 命令行端到端演示（M3 起）
+└── App/
+    ├── Sources/                 # SwiftUI Features + Infrastructure（SwiftData/ImageStore）
+    │   └── Resources/           # Assets / Localizable.xcstrings（en+zh-Hans）/ SeedData
+    └── Tests/                   # AppTests（仅 Mac 可跑）
+```
+
+## 开发
+
+### Windows（主开发机，验证 Core 逻辑）
+
+1. 安装 VS 2022 Build Tools（C++ 工作负载）+ Swift 工具链（步骤见 `Docs/windows-setup.md`）
+2. 运行 Core 全量单测：
+
+```
+cd Packages/AutoCheckCore
+swift test
+```
+
+3. 无 UI 端到端演示（M3 起）：
+
+```
+cd Packages/AutoCheckCLI
+swift run AutoCheckCLI --help
+```
+
+### Mac（编译 iOS App）
+
+```
+brew install xcodegen
+xcodegen generate
+xcodebuild -project AutoCheckAI.xcodeproj -scheme AutoCheckAI \
+  -destination 'generic/platform=iOS Simulator' \
+  CODE_SIGNING_ALLOWED=NO build
+```
+
+工程结构变更只改 `project.yml`，不要手改 `.xcodeproj`。
+
+### CI（GitHub Actions）
+
+- `core-windows.yml`：Windows 跑 Core 单测（每次推送）
+- `ios-macos.yml`：macOS 生成工程并编译/测试 App 层（公开仓库免费）
+
+## 文档
+
+| 文档 | 内容 |
+|---|---|
+| Docs/architecture.md | 分层架构、模块职责、边界铁律、Core ML 接入点 |
+| Docs/rule-engine.md | 装配判定矩阵（漏装/少装/多装/错装/相似件/位置/方向/遮挡） |
+| Docs/windows-setup.md | Windows Swift 环境搭建步骤 |
+| Docs/device-verification-checklist.md | 待真机验证清单（相机/vImage/阈值标定） |
+
+## 路线图
+
+- **阶段一（进行中）**：可运行 App——工作台、车型选择、零件库、相机+拍摄质量检测、图片预览、OK/NG 规则模拟判断（演示模式）、历史记录、模型版本管理
+- **阶段二**：接入真实 Core ML 模型（YOLO 系检测 + 相似件分类 + 遮挡/方向判断），模型下载与版本激活
+- **阶段三**：现场数据采集、模型训练与真机标定

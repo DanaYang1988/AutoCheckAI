@@ -1,0 +1,37 @@
+# 无 Mac 时的 iOS 编译后盾：macOS runner 生成工程并编译/测试 App 层。
+# 注意：macOS runner 免费额度仅限公开仓库。
+name: iOS Build (macOS)
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  build-and-test:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install XcodeGen
+        run: brew install xcodegen
+
+      - name: Generate Xcode project
+        run: xcodegen generate
+
+      - name: Build for iOS Simulator
+        run: |
+          xcodebuild -project AutoCheckAI.xcodeproj \
+            -scheme AutoCheckAI \
+            -destination 'generic/platform=iOS Simulator' \
+            -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO build
+
+      - name: Run app tests
+        run: |
+          SIM_NAME=$(xcrun simctl list devices available | awk -F'[()]' '/iPhone/ {gsub(/^ +| +$/, "", $1); print $1; exit}')
+          echo "Using simulator: $SIM_NAME"
+          xcodebuild -project AutoCheckAI.xcodeproj \
+            -scheme AutoCheckAI \
+            -destination "platform=iOS Simulator,name=$SIM_NAME" \
+            -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO test

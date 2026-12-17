@@ -1,0 +1,61 @@
+name: AutoCheckAI
+
+options:
+  bundleIdPrefix: com.autocheck
+  deploymentTarget:
+    iOS: "17.0"
+  createIntermediateGroups: true
+
+packages:
+  AutoCheckCore:
+    path: Packages/AutoCheckCore
+
+settings:
+  base:
+    SWIFT_VERSION: "6.0"
+    MARKETING_VERSION: "0.1.0"
+    CURRENT_PROJECT_VERSION: "1"
+
+targets:
+  AutoCheckAI:
+    type: application
+    platform: iOS
+    sources:
+      - path: App/Sources
+    dependencies:
+      - package: AutoCheckCore
+    info:
+      path: App/Info.plist
+      properties:
+        CFBundleDisplayName: AutoCheck AI
+        # 权限文案双语直接写入；正式发布可改用 InfoPlist.strings 本地化
+        NSCameraUsageDescription: "拍摄零件照片用于装配质量检测。照片仅保存在本机，不会上传。/ Take photos of parts for assembly quality inspection. Photos stay on this device and are never uploaded."
+        NSPhotoLibraryUsageDescription: "从相册选择零件照片用于装配质量检测。/ Choose part photos from your library for assembly quality inspection."
+        UILaunchScreen: {}
+        UISupportedInterfaceOrientations:
+          - UIInterfaceOrientationPortrait
+          - UIInterfaceOrientationLandscapeLeft
+          - UIInterfaceOrientationLandscapeRight
+
+  AppTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources:
+      - path: App/Tests
+    dependencies:
+      - target: AutoCheckAI
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: YES
+
+schemes:
+  AutoCheckAI:
+    build:
+      targets:
+        AutoCheckAI: all
+    run:
+      config: Debug
+    test:
+      config: Debug
+      targets:
+        - AppTests

@@ -1,0 +1,32 @@
+# Core 逻辑的 Windows 验证轨道：与本地开发环境一致的 swift test。
+# windows-latest 镜像自带 VS 2022 C++ 工作负载；Swift 若缺失则现场安装。
+name: Core Tests (Windows)
+
+on:
+  push:
+    paths:
+      - 'Packages/**'
+      - '.github/workflows/core-windows.yml'
+  pull_request:
+
+jobs:
+  test:
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Ensure Swift toolchain
+        run: |
+          if (-not (Get-Command swift -ErrorAction SilentlyContinue)) {
+            winget install --id Swift.Toolchain --silent --disable-interactivity `
+              --accept-source-agreements --accept-package-agreements
+            $env:Path = [Environment]::GetEnvironmentVariable('Path','Machine') + ';' + [Environment]::GetEnvironmentVariable('Path','User')
+          }
+          swift --version
+
+      - name: Run Core tests
+        working-directory: Packages/AutoCheckCore
+        run: swift test
