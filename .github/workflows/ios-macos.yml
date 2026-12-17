@@ -5,6 +5,7 @@ name: iOS Build (macOS)
 on:
   push:
   pull_request:
+  workflow_dispatch:
 
 jobs:
   build-and-test:

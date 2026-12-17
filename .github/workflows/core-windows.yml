@@ -8,6 +8,7 @@ on:
       - 'Packages/**'
       - '.github/workflows/core-windows.yml'
   pull_request:
+  workflow_dispatch:
 
 jobs:
   test:
