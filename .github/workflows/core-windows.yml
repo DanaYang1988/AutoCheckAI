@@ -24,9 +24,16 @@ jobs:
           if (-not (Get-Command swift -ErrorAction SilentlyContinue)) {
             winget install --id Swift.Toolchain --silent --disable-interactivity `
               --accept-source-agreements --accept-package-agreements
-            $env:Path = [Environment]::GetEnvironmentVariable('Path','Machine') + ';' + [Environment]::GetEnvironmentVariable('Path','User')
           }
-          swift --version
+          # 步骤间环境不共享（每个 step 是独立子进程），必须写 $GITHUB_ENV 让后续步骤可见
+          $swiftBase = "$env:LOCALAPPDATA\Programs\Swift"
+          $toolchainBin = Get-ChildItem "$swiftBase\Toolchains\*\usr\bin" -Directory -ErrorAction SilentlyContinue | Sort-Object Name -Descending | Select-Object -First 1
+          $runtimesBin  = Get-ChildItem "$swiftBase\Runtimes\*\usr\bin"   -Directory -ErrorAction SilentlyContinue | Sort-Object Name -Descending | Select-Object -First 1
+          if (-not $toolchainBin -or -not $runtimesBin) {
+            throw "Swift toolchain installation failed: $swiftBase"
+          }
+          Add-Content $env:GITHUB_ENV "PATH=$($toolchainBin.FullName);$($runtimesBin.FullName)"
+          & "$($toolchainBin.FullName)\swift.exe" --version
 
       - name: Run Core tests
         working-directory: Packages/AutoCheckCore
