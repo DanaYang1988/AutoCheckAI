@@ -113,14 +113,14 @@ struct DemoDeterminismTests {
     @Test func normalScenarioPassesRuleEngine() async throws {
         let batch = try await detections(scenario: .normal)
         let result = DefaultRuleEngine().evaluate(batch: batch, ruleSet: ruleSet, config: .standard)
-        #expect(result.verdict == .ok)
+        #expect(result.verdict == InspectionVerdict.ok)
         #expect(result.isDemo)
     }
 
     @Test func missingPartScenarioYieldsNG() async throws {
         let batch = try await detections(scenario: .missingPart)
         let result = DefaultRuleEngine().evaluate(batch: batch, ruleSet: ruleSet, config: .standard)
-        #expect(result.verdict == .ng)
+        #expect(result.verdict == InspectionVerdict.ng)
         let affected = ruleSet.expectations[0].partID
         #expect(result.issues.contains { $0.kind == .missing && $0.partID == affected })
     }
@@ -131,7 +131,7 @@ struct DemoDeterminismTests {
         let service = ScriptedDemoDetectionService(ruleSet: single, scenario: .similarPart, seed: 7)
         let batch = try await service.detect(image: image)
         let result = DefaultRuleEngine().evaluate(batch: batch, ruleSet: single, config: .standard)
-        #expect(result.verdict == .review)
+        #expect(result.verdict == InspectionVerdict.review)
         #expect(result.issues.contains { $0.kind == .similarPart })
     }
 

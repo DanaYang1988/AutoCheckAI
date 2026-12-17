@@ -75,13 +75,15 @@ enum TestFixtures {
         )
     }
 
-    /// "全部正确"的检测批：每件都在位且可信
+    /// "全部正确"的检测批：每件都在位且可信。
+    /// 注意：clip 无 zone，但框刻意放在 B 区（x ≥ 0.5），
+    /// 避免误成为 A 区锚点、干扰"漏装 vs 未检测到"类测试。
     static func allGoodDetections() -> [PartDetection] {
         [
             detection(hingeL, box: BoundingBox(x: 0.15, y: 0.3, width: 0.2, height: 0.2)),
             detection(hingeR, box: BoundingBox(x: 0.65, y: 0.3, width: 0.2, height: 0.2)),
-            detection(clip, box: BoundingBox(x: 0.4, y: 0.1, width: 0.05, height: 0.05)),
-            detection(clip, box: BoundingBox(x: 0.45, y: 0.15, width: 0.05, height: 0.05)),
+            detection(clip, box: BoundingBox(x: 0.75, y: 0.1, width: 0.05, height: 0.05)),
+            detection(clip, box: BoundingBox(x: 0.8, y: 0.15, width: 0.05, height: 0.05)),
             detection(sensor, box: BoundingBox(x: 0.1, y: 0.6, width: 0.2, height: 0.2), orientation: Orientation(rollDegrees: 5))
         ]
     }

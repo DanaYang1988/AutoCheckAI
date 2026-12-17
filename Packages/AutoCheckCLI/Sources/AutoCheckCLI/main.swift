@@ -33,20 +33,20 @@ func value(after flag: String) -> String? {
 
 if arguments.contains("--help") || arguments.isEmpty {
     print(usage())
-    exit(0)
+    Foundation.exit(0)
 }
 
 if arguments.contains("--list-scenarios") {
     for scenario in ScriptedScenario.allCases {
         print(scenario.rawValue)
     }
-    exit(0)
+    Foundation.exit(0)
 }
 
 guard let rulesetPath = value(after: "--ruleset") else {
     FileHandle.standardError.write(Data("错误：缺少 --ruleset 参数\n".utf8))
     print(usage())
-    exit(2)
+    Foundation.exit(2)
 }
 
 func loadRuleSet(from path: String) throws -> AssemblyRuleSet {
@@ -62,7 +62,7 @@ do {
     print("规则集校验通过：\(ruleSet.vehicleModelCode) v\(ruleSet.version)，期望件 \(ruleSet.expectations.count) 项")
 
     if arguments.contains("--validate") {
-        exit(0)
+        Foundation.exit(0)
     }
 
     let scenario = value(after: "--scenario").flatMap(ScriptedScenario.init(rawValue:)) ?? .normal
@@ -93,5 +93,5 @@ do {
     }
 } catch {
     FileHandle.standardError.write(Data("错误：\(error)\n".utf8))
-    exit(1)
+    Foundation.exit(1)
 }

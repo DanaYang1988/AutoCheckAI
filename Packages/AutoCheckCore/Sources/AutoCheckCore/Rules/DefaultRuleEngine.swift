@@ -29,7 +29,6 @@ public struct DefaultRuleEngine: RuleEngine, Sendable {
                 batch: batch,
                 ruleSet: ruleSet,
                 config: config,
-                knownPartIDs: knownPartIDs,
                 issues: &issues,
                 counts: &counts
             )
@@ -64,7 +63,6 @@ public struct DefaultRuleEngine: RuleEngine, Sendable {
         batch: DetectionBatch,
         ruleSet: AssemblyRuleSet,
         config: RuleEngineConfig,
-        knownPartIDs: Set<PartID>,
         issues: inout [InspectionIssue],
         counts: inout [String: Int]
     ) {

@@ -8,7 +8,7 @@ import AutoCheckCore
 /// 差异点：vImage Planar8 卷积输出饱和钳制（负值截为 0），因此拉普拉斯方差绝对值
 /// 与朴素实现不同——跨实现对照测试只验证"阶"（平坦图都≈0、棋盘图都很大），
 /// 质量门阈值需按本实现真机标定（见 Docs/device-verification-checklist.md #1/#2）。
-enum VImageQualityMetrics: ImageMetricProvider {
+struct VImageQualityMetrics: ImageMetricProvider {
     /// 3x3 拉普拉斯卷积核（[0,1,0; 1,-4,1; 0,1,0]）
     private static let laplacianKernel: [Int16] = [0, 1, 0, 1, -4, 1, 0, 1, 0]
 

@@ -215,8 +215,9 @@ public struct ScriptedDemoDetectionService: DetectionService {
         let b = rng.next()
         var bytes = [UInt8](repeating: 0, count: 16)
         for i in 0..<8 {
-            bytes[i] = UInt8(truncatingIfNeeded: a >> (8 * i))
-            bytes[i + 8] = UInt8(truncatingIfNeeded: b >> (8 * i))
+            let shift = UInt64(8 * i)
+            bytes[i] = UInt8(truncatingIfNeeded: a >> shift)
+            bytes[i + 8] = UInt8(truncatingIfNeeded: b >> shift)
         }
         return UUID(uuid: (
             bytes[0], bytes[1], bytes[2], bytes[3], bytes[4], bytes[5], bytes[6], bytes[7],

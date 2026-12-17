@@ -8,7 +8,8 @@ struct GeometryTests {
 
     @Test func iouFullyOverlappingIsOne() {
         let a = BoundingBox(x: 0.2, y: 0.2, width: 0.4, height: 0.4)
-        #expect(a.iou(with: a) == 1.0)
+        // 浮点运算（0.6-0.2 等）存在舍入误差，比较用容差
+        #expect(abs(a.iou(with: a) - 1.0) < 1e-9)
     }
 
     @Test func iouDisjointIsZero() {

@@ -1,3 +1,4 @@
+import Foundation
 import Testing
 @testable import AutoCheckCore
 
@@ -24,7 +25,7 @@ struct RuleEngineTests {
 
     @Test func allPresentTrustedIsOK() {
         let result = evaluate(TestFixtures.allGoodDetections(), ruleSet: TestFixtures.bj7RuleSet())
-        #expect(result.verdict == .ok)
+        #expect(result.verdict == InspectionVerdict.ok)
         #expect(result.issues.isEmpty)
         #expect(result.counts["BJ7-CLIP"] == 2)
         #expect(result.counts["BJ7-HINGE-L"] == 1)
@@ -37,9 +38,9 @@ struct RuleEngineTests {
         var detections = TestFixtures.allGoodDetections()
         detections.removeAll { $0.partID == TestFixtures.hingeL }
         let result = evaluate(detections, ruleSet: TestFixtures.bj7RuleSet())
-        #expect(result.verdict == .ng)
+        #expect(result.verdict == InspectionVerdict.ng)
         let missing = TestFixtures.issues(of: .missing, for: TestFixtures.hingeL, in: result)
-        #expect(missing.count == 1 && missing[0].severity == .error)
+        #expect(missing.count == 1 && missing[0].severity == Severity.error)
     }
 
     @Test func absentWithoutAnchorIsNotDetected() {
@@ -47,15 +48,15 @@ struct RuleEngineTests {
         var detections = TestFixtures.allGoodDetections()
         detections.removeAll { $0.partID == TestFixtures.hingeL || $0.partID == TestFixtures.sensor }
         let result = evaluate(detections, ruleSet: TestFixtures.bj7RuleSet())
-        #expect(result.verdict == .review)
+        #expect(result.verdict == InspectionVerdict.review)
         let notDetected = TestFixtures.issues(of: .notDetected, for: TestFixtures.hingeL, in: result)
-        #expect(notDetected.count == 1 && notDetected[0].severity == .warning)
+        #expect(notDetected.count == 1 && notDetected[0].severity == Severity.warning)
     }
 
     @Test func absentInSingleExpectationIsNotDetected() {
         // 单期望规则集、空检测批：没有任何锚点 → 未检测到
         let result = evaluate([], ruleSet: TestFixtures.hingeLOnlyRuleSet())
-        #expect(result.verdict == .review)
+        #expect(result.verdict == InspectionVerdict.review)
         #expect(TestFixtures.issues(of: .notDetected, for: TestFixtures.hingeL, in: result).count == 1)
     }
 
@@ -72,11 +73,11 @@ struct RuleEngineTests {
         ))
 
         let withDefault = evaluate(detections, ruleSet: TestFixtures.bj7RuleSet())
-        #expect(withDefault.verdict == .ng)
+        #expect(withDefault.verdict == InspectionVerdict.ng)
 
         let strictConfig = RuleEngineConfig(anchorConfidenceForAbsence: 0.95)
         let withStrict = evaluate(detections, ruleSet: TestFixtures.bj7RuleSet(), config: strictConfig)
-        #expect(withStrict.verdict == .review)
+        #expect(withStrict.verdict == InspectionVerdict.review)
         #expect(TestFixtures.issues(of: .notDetected, for: TestFixtures.hingeL, in: withStrict).count == 1)
     }
 
@@ -93,7 +94,7 @@ struct RuleEngineTests {
             occlusion: .occluded
         ))
         let result = evaluate(detections, ruleSet: TestFixtures.bj7RuleSet())
-        #expect(result.verdict == .review)
+        #expect(result.verdict == InspectionVerdict.review)
         #expect(TestFixtures.issues(of: .occluded, for: TestFixtures.hingeL, in: result).count == 1)
         #expect(TestFixtures.issues(of: .missing, for: TestFixtures.hingeL, in: result).isEmpty)
     }
@@ -106,16 +107,16 @@ struct RuleEngineTests {
         detections.removeAll { $0.partID == TestFixtures.clip }
         detections.append(TestFixtures.detection(TestFixtures.clip, box: BoundingBox(x: 0.4, y: 0.1, width: 0.05, height: 0.05)))
         let result = evaluate(detections, ruleSet: TestFixtures.bj7RuleSet())
-        #expect(result.verdict == .ng)
+        #expect(result.verdict == InspectionVerdict.ng)
         let issue = TestFixtures.issues(of: .insufficientCount, for: TestFixtures.clip, in: result)
-        #expect(issue.count == 1 && issue[0].severity == .error)
+        #expect(issue.count == 1 && issue[0].severity == Severity.error)
     }
 
     @Test func excessCountIsNG() {
         var detections = TestFixtures.allGoodDetections()
         detections.append(TestFixtures.detection(TestFixtures.clip, box: BoundingBox(x: 0.5, y: 0.2, width: 0.05, height: 0.05)))
         let result = evaluate(detections, ruleSet: TestFixtures.bj7RuleSet())
-        #expect(result.verdict == .ng)
+        #expect(result.verdict == InspectionVerdict.ng)
         #expect(TestFixtures.issues(of: .excessCount, for: TestFixtures.clip, in: result).count == 1)
     }
 
@@ -126,18 +127,18 @@ struct RuleEngineTests {
         var detections = TestFixtures.allGoodDetections()
         detections.append(TestFixtures.detection(TestFixtures.foreign, box: BoundingBox(x: 0.2, y: 0.3, width: 0.1, height: 0.1)))
         let result = evaluate(detections, ruleSet: TestFixtures.bj7RuleSet())
-        #expect(result.verdict == .ng)
+        #expect(result.verdict == InspectionVerdict.ng)
         let issue = TestFixtures.issues(of: .wrongPart, for: TestFixtures.foreign, in: result)
-        #expect(issue.count == 1 && issue[0].severity == .error)
+        #expect(issue.count == 1 && issue[0].severity == Severity.error)
     }
 
     @Test func suspiciousForeignInZoneIsWrongPartReview() {
         var detections = TestFixtures.allGoodDetections()
         detections.append(TestFixtures.detection(TestFixtures.foreign, confidence: 0.7, box: BoundingBox(x: 0.2, y: 0.3, width: 0.1, height: 0.1)))
         let result = evaluate(detections, ruleSet: TestFixtures.bj7RuleSet())
-        #expect(result.verdict == .review)
+        #expect(result.verdict == InspectionVerdict.review)
         let issue = TestFixtures.issues(of: .wrongPart, for: TestFixtures.foreign, in: result)
-        #expect(issue.count == 1 && issue[0].severity == .warning)
+        #expect(issue.count == 1 && issue[0].severity == Severity.warning)
     }
 
     @Test func foreignOutsideAllZonesIsExtraPart() {
@@ -147,9 +148,9 @@ struct RuleEngineTests {
             TestFixtures.detection(TestFixtures.foreign, box: BoundingBox(x: 0.7, y: 0.3, width: 0.1, height: 0.1))
         ]
         let result = evaluate(detections, ruleSet: TestFixtures.hingeLOnlyRuleSet())
-        #expect(result.verdict == .ng)
+        #expect(result.verdict == InspectionVerdict.ng)
         let issue = TestFixtures.issues(of: .extraPart, for: TestFixtures.foreign, in: result)
-        #expect(issue.count == 1 && issue[0].severity == .error)
+        #expect(issue.count == 1 && issue[0].severity == Severity.error)
     }
 
     @Test func subReviewForeignIsIgnored() {
@@ -157,7 +158,7 @@ struct RuleEngineTests {
         var detections = TestFixtures.allGoodDetections()
         detections.append(TestFixtures.detection(TestFixtures.foreign, confidence: 0.5, box: BoundingBox(x: 0.2, y: 0.3, width: 0.1, height: 0.1)))
         let result = evaluate(detections, ruleSet: TestFixtures.bj7RuleSet())
-        #expect(result.verdict == .ok)
+        #expect(result.verdict == InspectionVerdict.ok)
     }
 
     // MARK: - 相似件
@@ -168,27 +169,30 @@ struct RuleEngineTests {
             TestFixtures.detection(TestFixtures.hingeR, box: BoundingBox(x: 0.15, y: 0.3, width: 0.2, height: 0.2))
         ]
         let result = evaluate(detections, ruleSet: TestFixtures.hingeLOnlyRuleSet())
-        #expect(result.verdict == .review)
+        #expect(result.verdict == InspectionVerdict.review)
         let similar = TestFixtures.issues(of: .similarPart, for: TestFixtures.hingeL, in: result)
-        #expect(similar.count == 1 && similar[0].severity == .warning)
+        #expect(similar.count == 1 && similar[0].severity == Severity.warning)
         // 不产生缺失类问题（相似件解释了"没看到铰链L"）
         #expect(TestFixtures.issues(of: .missing, for: TestFixtures.hingeL, in: result).isEmpty)
         #expect(TestFixtures.issues(of: .notDetected, for: TestFixtures.hingeL, in: result).isEmpty)
     }
 
     @Test func similarPartWithPrimaryElsewhereIsHandledByItsOwnExpectation() {
-        // 铰链L与铰链R都在各自位置（R 也有自己的期望条目）→ 全部通过，不重复报告
+        // 铰链L与铰链R都在各自位置（R 也有自己的期望条目）→ 全部通过，不重复报告。
+        // 使用铰链对规则集（避免完整规则集中 clip/sensor 缺失引入无关问题）
         let detections = [
             TestFixtures.detection(TestFixtures.hingeL, box: BoundingBox(x: 0.15, y: 0.3, width: 0.2, height: 0.2)),
             TestFixtures.detection(TestFixtures.hingeR, box: BoundingBox(x: 0.65, y: 0.3, width: 0.2, height: 0.2))
         ]
-        let result = evaluate(detections, ruleSet: TestFixtures.bj7RuleSet())
+        let result = evaluate(detections, ruleSet: TestFixtures.hingePairRuleSet())
         #expect(result.issues.isEmpty)
-        #expect(result.verdict == .ok)
+        #expect(result.verdict == InspectionVerdict.ok)
     }
 
     @Test func misplacedExpectedPartIsPositionDeviation() {
-        // 铰链R被装到A区（R 在 B 区被期望）：R 自身期望条目产生位置偏移；L 产生相似件
+        // 铰链R被装到A区（R 在 B 区被期望）：
+        // - R 自身期望条目产生位置偏移 + 未检测到（B 区没有它）
+        // - L 有可信 primary 在 zone 内，不产生 similarPart（相似命中由 R 自己处理）
         let detections = [
             TestFixtures.detection(TestFixtures.hingeL, box: BoundingBox(x: 0.3, y: 0.6, width: 0.2, height: 0.2)),
             TestFixtures.detection(TestFixtures.hingeR, box: BoundingBox(x: 0.15, y: 0.3, width: 0.2, height: 0.2))
@@ -196,7 +200,8 @@ struct RuleEngineTests {
         let result = evaluate(detections, ruleSet: TestFixtures.bj7RuleSet())
         let positionIssues = TestFixtures.issues(of: .positionDeviation, for: TestFixtures.hingeR, in: result)
         #expect(!positionIssues.isEmpty)
-        #expect(TestFixtures.issues(of: .similarPart, for: TestFixtures.hingeL, in: result).count == 1)
+        #expect(TestFixtures.issues(of: .notDetected, for: TestFixtures.hingeR, in: result).count == 1)
+        #expect(TestFixtures.issues(of: .similarPart, for: TestFixtures.hingeL, in: result).isEmpty)
     }
 
     // MARK: - 位置
@@ -208,8 +213,8 @@ struct RuleEngineTests {
         ]
         let result = evaluate(detections, ruleSet: TestFixtures.hingeLOnlyRuleSet())
         let issues = TestFixtures.issues(of: .positionDeviation, for: TestFixtures.hingeL, in: result)
-        #expect(issues.count == 1 && issues[0].severity == .warning)
-        #expect(result.verdict == .review)
+        #expect(issues.count == 1 && issues[0].severity == Severity.warning)
+        #expect(result.verdict == InspectionVerdict.review)
     }
 
     @Test func severePositionOffsetIsNG() {
@@ -219,8 +224,8 @@ struct RuleEngineTests {
         ]
         let result = evaluate(detections, ruleSet: TestFixtures.hingeLOnlyRuleSet())
         let issues = TestFixtures.issues(of: .positionDeviation, for: TestFixtures.hingeL, in: result)
-        #expect(issues.count == 1 && issues[0].severity == .error)
-        #expect(result.verdict == .ng)
+        #expect(issues.count == 1 && issues[0].severity == Severity.error)
+        #expect(result.verdict == InspectionVerdict.ng)
     }
 
     // MARK: - 方向
@@ -234,7 +239,7 @@ struct RuleEngineTests {
             orientation: Orientation(rollDegrees: 0, isFlipped: true)
         ))
         let result = evaluate(detections, ruleSet: TestFixtures.bj7RuleSet())
-        #expect(result.verdict == .ng)
+        #expect(result.verdict == InspectionVerdict.ng)
         #expect(TestFixtures.issues(of: .orientationError, for: TestFixtures.sensor, in: result).count == 1)
     }
 
@@ -247,7 +252,7 @@ struct RuleEngineTests {
             orientation: Orientation(rollDegrees: 180)
         ))
         let result = evaluate(detections, ruleSet: TestFixtures.bj7RuleSet())
-        #expect(result.verdict == .ng)
+        #expect(result.verdict == InspectionVerdict.ng)
     }
 
     @Test func rotationWithinToleranceIsOK() {
@@ -259,7 +264,7 @@ struct RuleEngineTests {
             orientation: Orientation(rollDegrees: 10)
         ))
         let result = evaluate(detections, ruleSet: TestFixtures.bj7RuleSet())
-        #expect(result.verdict == .ok)
+        #expect(result.verdict == InspectionVerdict.ok)
     }
 
     @Test func missingOrientationInfoIsReview() {
@@ -272,7 +277,7 @@ struct RuleEngineTests {
             orientation: nil
         ))
         let result = evaluate(detections, ruleSet: TestFixtures.bj7RuleSet())
-        #expect(result.verdict == .review)
+        #expect(result.verdict == InspectionVerdict.review)
         #expect(TestFixtures.issues(of: .lowConfidence, for: TestFixtures.sensor, in: result).count >= 1)
         #expect(TestFixtures.issues(of: .orientationError, for: TestFixtures.sensor, in: result).isEmpty)
     }
@@ -289,7 +294,7 @@ struct RuleEngineTests {
             box: BoundingBox(x: 0.15, y: 0.3, width: 0.2, height: 0.2)
         ))
         let result = evaluate(detections, ruleSet: TestFixtures.bj7RuleSet())
-        #expect(result.verdict == .review)
+        #expect(result.verdict == InspectionVerdict.review)
         #expect(TestFixtures.issues(of: .lowConfidence, for: TestFixtures.hingeL, in: result).count == 1)
         // 低置信存在时绝不误判漏装
         #expect(TestFixtures.issues(of: .missing, for: TestFixtures.hingeL, in: result).isEmpty)
@@ -305,7 +310,7 @@ struct RuleEngineTests {
             box: BoundingBox(x: 0.15, y: 0.3, width: 0.2, height: 0.2)
         ))
         let result = evaluate(detections, ruleSet: TestFixtures.bj7RuleSet())
-        #expect(result.verdict == .review)
+        #expect(result.verdict == InspectionVerdict.review)
         #expect(TestFixtures.issues(of: .missing, for: TestFixtures.hingeL, in: result).isEmpty)
     }
 
@@ -319,7 +324,7 @@ struct RuleEngineTests {
             box: BoundingBox(x: 0.15, y: 0.3, width: 0.2, height: 0.2)
         ))
         let result = evaluate(detections, ruleSet: TestFixtures.bj7RuleSet())
-        #expect(result.verdict == .ok)
+        #expect(result.verdict == InspectionVerdict.ok)
     }
 
     @Test func justBelowThresholdIsReview() {
@@ -331,7 +336,7 @@ struct RuleEngineTests {
             box: BoundingBox(x: 0.15, y: 0.3, width: 0.2, height: 0.2)
         ))
         let result = evaluate(detections, ruleSet: TestFixtures.bj7RuleSet())
-        #expect(result.verdict == .review)
+        #expect(result.verdict == InspectionVerdict.review)
     }
 
     // MARK: - 重复检测
@@ -341,7 +346,7 @@ struct RuleEngineTests {
         var detections = TestFixtures.allGoodDetections()
         detections.append(TestFixtures.detection(TestFixtures.hingeL, box: BoundingBox(x: 0.2, y: 0.5, width: 0.2, height: 0.2)))
         let result = evaluate(detections, ruleSet: TestFixtures.bj7RuleSet())
-        #expect(result.verdict == .ng)
+        #expect(result.verdict == InspectionVerdict.ng)
         #expect(TestFixtures.issues(of: .excessCount, for: TestFixtures.hingeL, in: result).count == 1)
     }
 
@@ -352,7 +357,7 @@ struct RuleEngineTests {
         let config = RuleEngineConfig(zoneMatchMode: .centerDistance, zoneCenterTolerance: 0.1)
         let near = TestFixtures.detection(TestFixtures.hingeL, box: BoundingBox(x: 0.25, y: 0.45, width: 0.1, height: 0.1))
         let okResult = evaluate([near], ruleSet: TestFixtures.hingeLOnlyRuleSet(), config: config)
-        #expect(okResult.verdict == .ok)
+        #expect(okResult.verdict == InspectionVerdict.ok)
 
         let far = TestFixtures.detection(TestFixtures.hingeL, box: BoundingBox(x: 0.45, y: 0.7, width: 0.1, height: 0.1))
         let farResult = evaluate([far], ruleSet: TestFixtures.hingeLOnlyRuleSet(), config: config)

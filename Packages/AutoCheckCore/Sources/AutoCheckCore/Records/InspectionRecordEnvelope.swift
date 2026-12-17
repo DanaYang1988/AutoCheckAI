@@ -8,7 +8,7 @@ import Foundation
 /// 前向兼容约定：
 /// - 解码时忽略未知字段（JSONDecoder 默认行为），新增字段不破坏旧记录
 /// - 未来 schemaVersion 更高时仍尽力解码 result（字段级兼容时旧 App 也能读新记录）
-public struct InspectionRecordEnvelope: Codable, Sendable {
+public struct InspectionRecordEnvelope: Codable, Equatable, Sendable {
     /// 当前信封 schema 版本。字段结构变化时递增。
     public static let currentSchemaVersion = 1
 

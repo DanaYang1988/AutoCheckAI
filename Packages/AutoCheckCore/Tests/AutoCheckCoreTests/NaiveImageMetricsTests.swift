@@ -59,7 +59,7 @@ struct NaiveImageMetricsTests {
         let image = GrayImageBuffer(width: 16, height: 16, fill: 128)
         let m = metrics.computeMetrics(pixels: image, in: nil)
         let decision = QualityGate.decide(m)
-        #expect(decision.verdict == .fail)
+        #expect(decision.verdict == ImageQualityVerdict.fail)
         #expect(decision.failedMetrics.contains(.blur))
     }
 

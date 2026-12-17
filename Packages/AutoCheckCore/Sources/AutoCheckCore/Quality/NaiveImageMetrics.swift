@@ -4,7 +4,7 @@ import Foundation
 /// 用途：
 /// 1. 在 Windows/CI 上验证拉普拉斯方差、亮度、截断比的计算数学正确；
 /// 2. App 层 vImage 加速实现以它为黄金值对照（同一批合成图像）。
-public enum NaiveImageMetrics: ImageMetricProvider {
+public struct NaiveImageMetrics: ImageMetricProvider {
     public func computeMetrics(pixels: any PixelAccess, in roi: BoundingBox?) -> ImageQualityMetrics {
         // ROI（归一化）→ 像素矩形
         var x0 = 0, y0 = 0
