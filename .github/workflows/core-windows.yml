@@ -34,8 +34,9 @@ jobs:
           if (-not $toolchainBin -or -not $runtimesBin) {
             throw "Swift toolchain installation failed: $swiftBase"
           }
-          # GITHUB_ENV 同名变量后写覆盖先写，PATH 合并为一行
-          Add-Content $env:GITHUB_ENV "PATH=$($toolchainBin.FullName);$($runtimesBin.FullName)"
+          # GITHUB_ENV 同名变量后写覆盖先写，且 PATH 是整体替换而非前插——
+          # 必须把当前完整 PATH 一并拼回（否则 System32 等丢失，连 cmd 都找不到）
+          Add-Content $env:GITHUB_ENV "PATH=$($toolchainBin.FullName);$($runtimesBin.FullName);$env:Path"
           # 定位 VS 的 vcvars64.bat（供测试步骤在 cmd 内注入完整 VS 环境）
           $vsInstaller = "C:\Program Files (x86)\Microsoft Visual Studio\Installer"
           if (-not (Test-Path "$vsInstaller\vswhere.exe")) {
