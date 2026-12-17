@@ -33,6 +33,14 @@ jobs:
             throw "Swift toolchain installation failed: $swiftBase"
           }
           Add-Content $env:GITHUB_ENV "PATH=$($toolchainBin.FullName);$($runtimesBin.FullName)"
+          # Swift 驱动依赖 vswhere 定位 VS/MSVC（link.exe 等）；vswhere 位于 VS Installer 目录，
+          # 该目录默认不在 PATH 上，需显式加入（本机踩过同款坑，见 Docs/windows-setup.md）
+          $vsInstaller = "C:\Program Files (x86)\Microsoft Visual Studio\Installer"
+          if (Test-Path $vsInstaller) {
+            Add-Content $env:GITHUB_ENV "PATH=$vsInstaller"
+          } else {
+            throw "Visual Studio Installer not found: $vsInstaller"
+          }
           & "$($toolchainBin.FullName)\swift.exe" --version
 
       - name: Run Core tests
