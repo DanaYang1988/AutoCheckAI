@@ -9,8 +9,9 @@ on:
 
 jobs:
   build-and-test:
-    # macos-26（Xcode 26+）：SWIFT_DEFAULT_ACTOR_ISOLATION 需要 Swift 6.2 起才生效
-    runs-on: macos-26
+    # Xcode 26+（Swift 6.2）才支持 SWIFT_DEFAULT_ACTOR_ISOLATION。
+    # 用 Intel 池：arm64（macos-26）容量紧张，任务常被 "not acquired by Runner" 丢弃
+    runs-on: macos-26-intel
     steps:
       - uses: actions/checkout@v4
 
