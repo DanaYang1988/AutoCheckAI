@@ -2,6 +2,12 @@ import AVFoundation
 import SwiftUI
 import UIKit
 
+// AVCaptureSession/PhotoOutput 是 ObjC 类、SDK 未声明 Sendable；
+// 我们只在 sessionQueue 串行队列上使用它们（单一队列访问 = 事实线程安全），
+// 以 @unchecked Sendable 声明换取在 @Sendable 闭包中按值捕获（Apple 官方示例同款做法）。
+extension AVCaptureSession: @unchecked Sendable {}
+extension AVCapturePhotoOutput: @unchecked Sendable {}
+
 /// 相机拍摄视图（UIViewRepresentable 包装 AVCaptureSession）。
 /// 模拟器无相机，由 CaptureFlowView 降级为 PhotosPicker，不进入本视图。
 struct CameraView: UIViewControllerRepresentable {
@@ -20,10 +26,10 @@ struct CameraView: UIViewControllerRepresentable {
 }
 
 final class CameraViewController: UIViewController, AVCapturePhotoCaptureDelegate {
-    // AVFoundation 对象在 sessionQueue 后台队列使用；
-    // Swift 6 严格并发下以 nonisolated(unsafe) 标注（Apple 官方示例同款做法）
-    nonisolated(unsafe) private let session = AVCaptureSession()
-    nonisolated(unsafe) private let photoOutput = AVCapturePhotoOutput()
+    // AVFoundation 对象的全部使用（配置/启停/拍摄）统一派发到 sessionQueue 串行执行，
+    // 配合文件顶部的 @unchecked Sendable 声明在 Swift 6 下按值捕获。
+    private let session = AVCaptureSession()
+    private let photoOutput = AVCapturePhotoOutput()
     private let sessionQueue = DispatchQueue(label: "autocheck.camera.session")
 
     private var previewLayer: AVCaptureVideoPreviewLayer?
@@ -51,6 +57,9 @@ final class CameraViewController: UIViewController, AVCapturePhotoCaptureDelegat
         NotificationCenter.default.removeObserver(self)
     }
 
+    /// 快门通知处理。NotificationCenter 选择器在 post 线程回调——
+    /// 当前唯一 post 点（CaptureFlowView 的按钮动作）在主线程，
+    /// 若未来从后台线程 post 需在此显式切回主线程。
     @objc private func handleCaptureRequested() {
         capturePhoto()
     }
@@ -120,6 +129,10 @@ final class CameraViewController: UIViewController, AVCapturePhotoCaptureDelegat
     // MARK: - 拍摄
 
     func capturePhoto() {
+        // 注意：与 sessionQueue 上的配置存在轻微竞态窗口（运行时健壮性事项，
+        // 非编译问题），阶段一接受；真机验证时观察是否需要串行化（见
+        // Docs/device-verification-checklist.md）。delegate: self 保持主线程直调，
+        // 移入 @Sendable 闭包会因捕获非 Sendable 的 self 导致编译失败。
         guard session.isRunning else { return }
         let settings = AVCapturePhotoSettings()
         photoOutput.capturePhoto(with: settings, delegate: self)

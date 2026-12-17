@@ -7,6 +7,7 @@ enum ImageStoreError: Error {
     case writeFailed
 }
 
+@MainActor
 final class ImageStore: @unchecked Sendable {
     static let shared = ImageStore()
 

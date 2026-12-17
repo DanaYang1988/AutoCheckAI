@@ -3,8 +3,10 @@ import Observation
 import AutoCheckCore
 
 /// 全局应用状态（环境注入）。
-/// 默认 MainActor 隔离（SWIFT_DEFAULT_ACTOR_ISOLATION），UI 绑定无并发问题。
+/// 显式 @MainActor：不依赖 SWIFT_DEFAULT_ACTOR_ISOLATION build setting
+/// （该设置需 Xcode 26 才生效，CI 工具链版本有差异）。
 @Observable
+@MainActor
 final class AppState {
     /// 当前登录工号；nil = 未登录（登录门覆盖整个 App）
     var loggedInUsername: String? {

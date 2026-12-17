@@ -6,7 +6,9 @@ import AutoCheckCore
 
 /// 检测流程状态机（一次检测会话的数据载体）。
 /// 导航路径（WorkbenchRoute）只描述步骤，流程数据全部在此模型内。
+/// 显式 @MainActor：持有 UIImage 且仅被 UI 层使用。
 @Observable
+@MainActor
 final class InspectionFlowModel {
     /// 选中的车型代号
     var vehicleCode: String?
