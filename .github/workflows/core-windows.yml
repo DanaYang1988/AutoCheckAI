@@ -1,5 +1,8 @@
-# Core 逻辑的 Windows 验证轨道：与本地开发环境一致的 swift test。
-# windows-latest 镜像自带 VS 2022 C++ 工作负载；Swift 若缺失则现场安装。
+# Core 逻辑的 Windows 验证轨道：与本机开发环境一致的 swift test。
+# 经验（见 Docs/windows-setup.md 与提交历史）：
+# - 步骤间环境不共享，PATH 必须经 GITHUB_ENV 传递，且同名变量后写覆盖先写（合并为一行）
+# - Swift 驱动的 MSVC 定位在 runner 上不可靠，改为"cmd 内 call vcvars64 && swift test"
+#   同一进程注入完整 VS 环境（本机验证过的同款方案）
 name: Core Tests (Windows)
 
 on:
@@ -25,27 +28,32 @@ jobs:
             winget install --id Swift.Toolchain --silent --disable-interactivity `
               --accept-source-agreements --accept-package-agreements
           }
-          # 步骤间环境不共享（每个 step 是独立子进程），必须写 $GITHUB_ENV 让后续步骤可见
           $swiftBase = "$env:LOCALAPPDATA\Programs\Swift"
           $toolchainBin = Get-ChildItem "$swiftBase\Toolchains\*\usr\bin" -Directory -ErrorAction SilentlyContinue | Sort-Object Name -Descending | Select-Object -First 1
           $runtimesBin  = Get-ChildItem "$swiftBase\Runtimes\*\usr\bin"   -Directory -ErrorAction SilentlyContinue | Sort-Object Name -Descending | Select-Object -First 1
           if (-not $toolchainBin -or -not $runtimesBin) {
             throw "Swift toolchain installation failed: $swiftBase"
           }
-          # 注意：GITHUB_ENV 同名变量后写覆盖先写，PATH 必须合并成一行
-          # Swift 驱动依赖 vswhere 定位 VS/MSVC（link.exe 等）；vswhere 位于 VS Installer 目录，
-          # 该目录默认不在 PATH 上，需显式加入（本机踩过同款坑，见 Docs/windows-setup.md）
+          # GITHUB_ENV 同名变量后写覆盖先写，PATH 合并为一行
+          Add-Content $env:GITHUB_ENV "PATH=$($toolchainBin.FullName);$($runtimesBin.FullName)"
+          # 定位 VS 的 vcvars64.bat（供测试步骤在 cmd 内注入完整 VS 环境）
           $vsInstaller = "C:\Program Files (x86)\Microsoft Visual Studio\Installer"
-          if (-not (Test-Path $vsInstaller)) {
-            throw "Visual Studio Installer not found: $vsInstaller"
+          if (-not (Test-Path "$vsInstaller\vswhere.exe")) {
+            throw "vswhere not found: $vsInstaller"
           }
-          Add-Content $env:GITHUB_ENV "PATH=$($toolchainBin.FullName);$($runtimesBin.FullName);$vsInstaller"
+          $vsPath = & "$vsInstaller\vswhere.exe" -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+          if (-not $vsPath) {
+            throw "No Visual Studio with C++ tools found"
+          }
+          Add-Content $env:GITHUB_ENV "VCVARS64=$vsPath\VC\Auxiliary\Build\vcvars64.bat"
           & "$($toolchainBin.FullName)\swift.exe" --version
 
       - name: Run Core tests
         working-directory: Packages/AutoCheckCore
-        run: swift test
+        run: |
+          cmd /c "call `"$env:VCVARS64`" >nul && swift test"
 
       - name: CLI smoke test
         working-directory: Packages/AutoCheckCLI
-        run: swift run AutoCheckCLI --list-scenarios
+        run: |
+          cmd /c "call `"$env:VCVARS64`" >nul && swift run AutoCheckCLI --list-scenarios"
