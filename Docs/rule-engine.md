@@ -15,9 +15,12 @@
 
 ## 2. 匹配阶段（每个 expectation 独立）
 
-1. 期望件有 zone 时，检测框须满足 IoU ≥ zoneIoUMinimum（默认 0.30）或中心距 ≤ zoneCenterTolerance（默认 0.10），二选一由 config 指定
-2. 分类：`primary`（partID 匹配且可信）/ `similarHits`（top-1 ∈ 相似件清单）/ `otherHits`（zone 内其他零件）
-3. `QuantityCounter` 独立统计可信数/可疑数
+1. 期望件有 zone 时按 `ZoneMatchMode` 判断检测框是否落在期望区域内：
+   - `containment`（默认）：检测框**中心点**落在 zone 内。小零件装在大区域内时 IoU 必然偏小，故不用 IoU 做默认
+   - `centerDistance`：检测框中心距 zone 中心 ≤ zoneCenterTolerance（默认 0.10）
+   - `iou`：IoU ≥ zoneIoUMinimum（默认 0.30，适合区域与零件尺寸相近的紧凑场景）
+2. 分类：`primary`（partID 匹配且可信）/ `similarHits`（top-1 ∈ 相似件清单）/ 外来件（不属于任何期望件与相似清单）
+3. `QuantityCounter` 独立统计可信数/可疑数/不可信数/遮挡数
 
 ## 3. 判定矩阵
 

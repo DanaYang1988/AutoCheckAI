@@ -1,0 +1,45 @@
+import Foundation
+import Observation
+import AutoCheckCore
+
+/// 全局应用状态（环境注入）。
+/// 默认 MainActor 隔离（SWIFT_DEFAULT_ACTOR_ISOLATION），UI 绑定无并发问题。
+@Observable
+final class AppState {
+    /// 当前登录工号；nil = 未登录（登录门覆盖整个 App）
+    var loggedInUsername: String? {
+        didSet {
+            UserDefaults.standard.set(loggedInUsername, forKey: Self.usernameKey)
+        }
+    }
+
+    /// 演示模式开关：开启时使用 ScriptedDemoDetectionService，
+    /// 全链路显示橙色横幅、记录带"演示"章（诚实性硬要求）
+    var isDemoMode: Bool {
+        didSet {
+            UserDefaults.standard.set(isDemoMode, forKey: Self.demoModeKey)
+        }
+    }
+
+    /// 演示场景（设置页切换）
+    var scenario: ScriptedScenario {
+        didSet {
+            UserDefaults.standard.set(scenario.rawValue, forKey: Self.scenarioKey)
+        }
+    }
+
+    private static let usernameKey = "appstate.username"
+    private static let demoModeKey = "appstate.demoMode"
+    private static let scenarioKey = "appstate.scenario"
+
+    init() {
+        loggedInUsername = UserDefaults.standard.string(forKey: Self.usernameKey)
+        isDemoMode = UserDefaults.standard.object(forKey: Self.demoModeKey) as? Bool ?? true
+        let scenarioRaw = UserDefaults.standard.string(forKey: Self.scenarioKey) ?? ""
+        scenario = ScriptedScenario(rawValue: scenarioRaw) ?? .normal
+    }
+
+    func logout() {
+        loggedInUsername = nil
+    }
+}

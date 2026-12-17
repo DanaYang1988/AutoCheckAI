@@ -1,0 +1,37 @@
+{
+  "version": "1.0.0",
+  "vehicleModelCode": "BJ7",
+  "expectations": [
+    {
+      "partID": "BJ7-HINGE-L",
+      "requiredCount": 1,
+      "zone": { "x": 0.0, "y": 0.0, "width": 0.5, "height": 1.0 },
+      "similarPartIDs": ["BJ7-HINGE-R"],
+      "requiresOrientationCheck": false,
+      "orientationToleranceDegrees": 15
+    },
+    {
+      "partID": "BJ7-HINGE-R",
+      "requiredCount": 1,
+      "zone": { "x": 0.5, "y": 0.0, "width": 0.5, "height": 1.0 },
+      "similarPartIDs": ["BJ7-HINGE-L"],
+      "requiresOrientationCheck": false,
+      "orientationToleranceDegrees": 15
+    },
+    {
+      "partID": "BJ7-CLIP",
+      "requiredCount": 2,
+      "similarPartIDs": [],
+      "requiresOrientationCheck": false,
+      "orientationToleranceDegrees": 15
+    },
+    {
+      "partID": "BJ7-SENSOR",
+      "requiredCount": 1,
+      "zone": { "x": 0.05, "y": 0.55, "width": 0.4, "height": 0.4 },
+      "similarPartIDs": [],
+      "requiresOrientationCheck": true,
+      "orientationToleranceDegrees": 15
+    }
+  ]
+}

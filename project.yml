@@ -13,8 +13,12 @@ packages:
 settings:
   base:
     SWIFT_VERSION: "6.0"
+    # Xcode 16 新项目默认值：SwiftUI 视图/ViewModel 默认主线程隔离，避免 Swift 6 并发误报
+    SWIFT_DEFAULT_ACTOR_ISOLATION: MainActor
     MARKETING_VERSION: "0.1.0"
     CURRENT_PROJECT_VERSION: "1"
+    ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+    ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
 
 targets:
   AutoCheckAI:

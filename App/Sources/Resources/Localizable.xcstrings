@@ -1,0 +1,348 @@
+{
+  "sourceLanguage" : "en",
+  "strings" : {
+    "tab.workbench" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Workbench" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "工作台" } }
+      }
+    },
+    "tab.history" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "History" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "历史" } }
+      }
+    },
+    "tab.settings" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Settings" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "设置" } }
+      }
+    },
+    "login.title" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "AutoCheck AI" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "AutoCheck AI" } }
+      }
+    },
+    "login.subtitle" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Automotive Assembly Quality Inspection" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "汽车装配质量智能检测" } }
+      }
+    },
+    "login.username.placeholder" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Operator ID" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "工号" } }
+      }
+    },
+    "login.role" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Role" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "角色" } }
+      }
+    },
+    "login.role.operator" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Operator" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "操作工" } }
+      }
+    },
+    "login.role.inspector" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Inspector" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "质检员" } }
+      }
+    },
+    "login.button" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Sign In" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "登录" } }
+      }
+    },
+    "demo.banner" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Demo Mode · Not real AI detection results" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "演示模式 · 非真实 AI 检测结果" } }
+      }
+    },
+    "workbench.startInspection" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Start Inspection" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "开始检测" } }
+      }
+    },
+    "workbench.comingSoon" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Camera inspection flow coming soon" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "相机检测功能即将开放" } }
+      }
+    },
+    "workbench.recentVehicles" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Recent Vehicles" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "最近车型" } }
+      }
+    },
+    "workbench.noVehicles" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "No vehicle data" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "暂无车型数据" } }
+      }
+    },
+    "workbench.inactiveVehicle" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Inactive" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "未启用" } }
+      }
+    },
+    "history.empty" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "No inspection records" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "暂无检测记录" } }
+      }
+    },
+    "history.demoBadge" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Demo" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "演示" } }
+      }
+    },
+    "history.versions" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Rules %@ · Model %@" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "规则 %@ · 模型 %@" } }
+      }
+    },
+    "verdict.ok" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "OK" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "合格" } }
+      }
+    },
+    "verdict.review" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Review" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "需复核" } }
+      }
+    },
+    "verdict.ng" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "NG" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "不合格" } }
+      }
+    },
+    "settings.demoMode" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Demo Mode" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "演示模式" } }
+      }
+    },
+    "settings.demoModeToggle" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Enable demo detector" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "启用演示检测器" } }
+      }
+    },
+    "settings.scenario" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Demo Scenario" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "演示场景" } }
+      }
+    },
+    "settings.demoModeNote" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "The demo detector generates scripted detection inputs to validate the rule engine and UI flow. Results are unrelated to real AI detection and are marked “Demo” in history." } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "演示检测器按场景脚本生成检测输入，用于验证规则引擎与界面链路；结果与真实 AI 检测无关，历史记录带“演示”标记。" } }
+      }
+    },
+    "settings.models" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Model Versions" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "模型版本" } }
+      }
+    },
+    "settings.language" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Language" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "语言" } }
+      }
+    },
+    "settings.languageInfo" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Interface follows the system language (Chinese / English)" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "界面跟随系统语言（中文 / 英文）" } }
+      }
+    },
+    "settings.account" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Account" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "账号" } }
+      }
+    },
+    "settings.loggedInAs" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Signed in as: %@" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "当前工号：%@" } }
+      }
+    },
+    "settings.logout" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Sign Out" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "退出登录" } }
+      }
+    },
+    "settings.about" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "About" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "关于" } }
+      }
+    },
+    "settings.version" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Core version %@" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "核心逻辑版本 %@" } }
+      }
+    },
+    "settings.modelDemoBadge" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Demo" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "演示" } }
+      }
+    },
+    "settings.modelNotInstalled" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Not installed" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "未接入" } }
+      }
+    },
+    "settings.modelInstalled" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Installed" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "已安装" } }
+      }
+    },
+    "scenario.normal" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Normal" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "正常" } }
+      }
+    },
+    "scenario.missingPart" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Missing part" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "漏装" } }
+      }
+    },
+    "scenario.wrongPart" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Wrong part" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "错装" } }
+      }
+    },
+    "scenario.similarPart" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Similar part" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "相似件" } }
+      }
+    },
+    "scenario.occluded" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Occluded" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "遮挡" } }
+      }
+    },
+    "scenario.extraPart" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Extra part" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "多装" } }
+      }
+    },
+    "scenario.positionOffset" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Position offset" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "位置偏移" } }
+      }
+    },
+    "scenario.orientationFlipped" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Flipped orientation" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "方向装反" } }
+      }
+    },
+    "issue.missing" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Missing: part not found" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "漏装：零件缺失" } }
+      }
+    },
+    "issue.notDetected" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Not detected: adjust capture and retry" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "未检测到：请调整拍摄后重试" } }
+      }
+    },
+    "issue.occluded" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Occluded" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "被遮挡" } }
+      }
+    },
+    "issue.wrongPart" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Wrong part installed" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "错装" } }
+      }
+    },
+    "issue.extraPart" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Unexpected extra part" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "多装异物" } }
+      }
+    },
+    "issue.insufficientCount" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Insufficient quantity" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "少装" } }
+      }
+    },
+    "issue.excessCount" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Excess quantity" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "多装" } }
+      }
+    },
+    "issue.similarPart" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Possible similar-part mix-up, manual confirmation required" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "疑似相似件错装，请人工确认" } }
+      }
+    },
+    "issue.positionDeviation" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Installation position deviation" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "安装位置偏差" } }
+      }
+    },
+    "issue.orientationError" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Orientation error (installed flipped)" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "安装方向错误（装反）" } }
+      }
+    },
+    "issue.lowConfidence" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Low detection confidence, review required" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "检测置信度不足，需要复核" } }
+      }
+    },
+    "issue.imageQualityPoor" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Image quality insufficient" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "图像质量不合格" } }
+      }
+    }
+  },
+  "version" : "1.0"
+}

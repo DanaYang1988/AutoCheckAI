@@ -30,3 +30,7 @@ jobs:
       - name: Run Core tests
         working-directory: Packages/AutoCheckCore
         run: swift test
+
+      - name: CLI smoke test
+        working-directory: Packages/AutoCheckCLI
+        run: swift run AutoCheckCLI --list-scenarios
