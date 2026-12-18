@@ -17,6 +17,29 @@ struct CollectionCSVRow: Equatable, Sendable {
     var sourceRaw: String
     var isDuplicate: Bool
 
+    /// 全字段初始化（测试与构建用；自定义 init 会抑制成员级构造器，故显式声明）
+    init(
+        imageID: String, partIDRaw: String, physicalSampleID: String, vehicleModelCode: String,
+        viewAngle: String, lightingCondition: String, batchID: String, capturedAt: Date,
+        imagePath: String, qualityRaw: String, sharpnessScore: Double, sha256Hex: String,
+        sourceRaw: String, isDuplicate: Bool
+    ) {
+        self.imageID = imageID
+        self.partIDRaw = partIDRaw
+        self.physicalSampleID = physicalSampleID
+        self.vehicleModelCode = vehicleModelCode
+        self.viewAngle = viewAngle
+        self.lightingCondition = lightingCondition
+        self.batchID = batchID
+        self.capturedAt = capturedAt
+        self.imagePath = imagePath
+        self.qualityRaw = qualityRaw
+        self.sharpnessScore = sharpnessScore
+        self.sha256Hex = sha256Hex
+        self.sourceRaw = sourceRaw
+        self.isDuplicate = isDuplicate
+    }
+
     /// 实体 → CSV 行（@MainActor：@Model 实体访问）
     @MainActor
     init(entity: CaptureImageEntity) {

@@ -23,7 +23,7 @@ final class ExportTests: XCTestCase {
             imagePath: "CaptureImages/\(imageID).jpg",
             qualityRaw: "pass",
             sharpnessScore: 200,
-            sha256Hex: "a".repeating(64),
+            sha256Hex: String(repeating: "a", count: 64),
             sourceRaw: "device",
             isDuplicate: false
         )
@@ -90,12 +90,12 @@ final class ExportTests: XCTestCase {
             failCount: 0,
             entries: [
                 DatasetManifest.ImageEntry(
-                    imageID: "IMG-1", sha256Hex: "a".repeating(64), fileSizeBytes: 100,
+                    imageID: "IMG-1", sha256Hex: String(repeating: "a", count: 64), fileSizeBytes: 100,
                     relativePath: "images/IMG-1.jpg", sourceRaw: "device",
                     sourceConfirmed: false, qualityRaw: "pass", isDuplicate: false
                 ),
                 DatasetManifest.ImageEntry(
-                    imageID: "IMG-2", sha256Hex: "b".repeating(64), fileSizeBytes: 200,
+                    imageID: "IMG-2", sha256Hex: String(repeating: "b", count: 64), fileSizeBytes: 200,
                     relativePath: "images/IMG-2.jpg", sourceRaw: "imported",
                     sourceConfirmed: true, qualityRaw: "pass", isDuplicate: false
                 )
