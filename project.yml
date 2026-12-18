@@ -37,6 +37,9 @@ targets:
       - path: App/Sources/Resources/SeedData
         type: folder
         buildPhase: resources
+      - path: App/Sources/Resources/Models
+        type: folder
+        buildPhase: resources
     dependencies:
       - package: AutoCheckCore
     info:

@@ -2,6 +2,7 @@ import Foundation
 import Observation
 import SwiftData
 import UIKit
+import CoreML
 import AutoCheckCore
 
 /// 检测流程状态机（一次检测会话的数据载体）。
@@ -70,6 +71,58 @@ final class InspectionFlowModel {
         qualityDecision = QualityGate.decide(metrics)
     }
 
+    // MARK: - 真实模型推理（阶段二）
+
+    /// 真实识别链路：检测 →（可选）细分类 → 适配 → DetectionBatch（交规则引擎）。
+    /// 模型缺失/加载失败/输出异常均抛 AIInferenceError，由调用方映射为双语文案。
+    private func runRealInference(image: UIImage, ruleSet: AssemblyRuleSet, context: ModelContext) async throws -> DetectionBatch {
+        let entities = try context.fetch(FetchDescriptor<MLModelInfoEntity>())
+        let registry = ModelRegistry.shared
+
+        guard let cgImage = image.cgImage,
+              let pixels = ImageUtils.pixelBuffer(
+                from: cgImage,
+                width: AIModelCatalog.detectorInputSize,
+                height: AIModelCatalog.detectorInputSize
+              ) else {
+            throw AIInferenceError.inferenceFailed("图像转像素缓冲失败")
+        }
+
+        // 类别表 = 规则集零件清单（与规则引擎 PartID 一致）+ unknown 拒识类
+        var classNames = ruleSet.expectations.map { $0.partID.rawValue }
+        classNames.append("unknown")
+        let detectorBundle = try registry.load(named: AIModelCatalog.detectorName, entities: entities)
+        let detector = try CoreMLDetector(bundle: detectorBundle, classNames: classNames)
+        var result = try await detector.detect(in: pixels)
+
+        // 细分类（能力可选）：逐实例裁剪分类，更新型号候选（top-K）
+        if let classifierBundle = try? registry.load(named: AIModelCatalog.classifierName, entities: entities) {
+            let classifier = try CoreMLClassifier(bundle: classifierBundle, classNames: classNames)
+            var instances = result.instances
+            for index in instances.indices {
+                guard let crop = ImageUtils.crop(pixels, box: instances[index].box) else { continue }
+                if let refined = try? await classifier.classify(crop: crop) {
+                    instances[index].candidates = refined
+                }
+            }
+            result = AIDetectionResult(instances: instances, modelVersion: result.modelVersion, inferenceMs: result.inferenceMs)
+        }
+
+        return AIAdapter.detectionBatch(from: result, modelVersion: detectorBundle.version, isDemo: false)
+    }
+
+    /// AIInferenceError → 双语文案 key
+    private static func messageKey(for error: AIInferenceError) -> String {
+        switch error {
+        case .modelNotInstalled:
+            "error.modelNotConfigured"
+        case .modelLoadFailed:
+            "error.modelLoadFailed"
+        case .capabilityUnsupported, .inferenceFailed, .invalidOutput:
+            "error.detectionFailed"
+        }
+    }
+
     /// 完整检测：识别（演示器/真实模型）→ 规则判定 → 落库（图片存盘 + 记录 JSON 快照）。
     /// 演示模式以外的"真实模型"尚未接入：诚实报错，绝不伪造检测结果。
     func runInspection(appState: AppState, context: ModelContext) async {
@@ -94,10 +147,17 @@ final class InspectionFlowModel {
                 return
             }
         } else {
-            // 真实 Core ML 模型接入点（阶段二）：此处换成 CoreMLDetectionService。
-            // 未接入前绝不假装检测成功。
-            errorMessageKey = "error.modelNotConfigured"
-            return
+            // 真实模型分支（阶段二）：检测 → 细分类 → 适配 → 规则引擎。
+            // 模型未接入时抛明确错误提示，绝不回退为模拟数据冒充真实识别。
+            do {
+                batch = try await runRealInference(image: image, ruleSet: ruleSet, context: context)
+            } catch let error as AIInferenceError {
+                errorMessageKey = Self.messageKey(for: error)
+                return
+            } catch {
+                errorMessageKey = "error.detectionFailed"
+                return
+            }
         }
 
         var evaluation = DefaultRuleEngine().evaluate(batch: batch, ruleSet: ruleSet, config: .standard)

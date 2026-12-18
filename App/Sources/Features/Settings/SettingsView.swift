@@ -7,6 +7,7 @@ struct SettingsView: View {
     @Environment(AppState.self) private var appState
     @Environment(\.modelContext) private var modelContext
     @Query(sort: \MLModelInfoEntity.name) private var models: [MLModelInfoEntity]
+    @State private var selfTestReport: AISelfTestReport?
 
     var body: some View {
         // @Observable 对象需 @Bindable 包装才能产生绑定（Toggle/Picker）
@@ -28,6 +29,17 @@ struct SettingsView: View {
                 Section("settings.models") {
                     ForEach(models) { model in
                         ModelRow(model: model)
+                    }
+                    Button("ai.selfTest") {
+                        Task {
+                            selfTestReport = await AIInferenceSelfTest.run(
+                                entities: models,
+                                testImage: AIInferenceSelfTest.loadTestImage()
+                            )
+                        }
+                    }
+                    if let report = selfTestReport {
+                        SelfTestRow(report: report)
                     }
                 }
 
@@ -56,6 +68,34 @@ struct SettingsView: View {
             }
             .navigationTitle("tab.settings")
         }
+    }
+}
+
+/// 自检结果行：结论 + 各模型状态
+private struct SelfTestRow: View {
+    let report: AISelfTestReport
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text(LocalizedStringKey(report.messageKey))
+                .font(.caption.bold())
+                .foregroundStyle(report.detectionRan ? AppTheme.ok : AppTheme.demo)
+            ForEach(AIModelCatalog.allModelNames, id: \.self) { name in
+                HStack {
+                    Image(systemName: report.modelStatus[name] == true ? "checkmark.circle.fill" : "minus.circle")
+                        .foregroundStyle(report.modelStatus[name] == true ? AppTheme.ok : .secondary)
+                    Text(name)
+                        .font(.caption2)
+                    Spacer()
+                }
+            }
+            if report.detectionRan, let ms = report.inferenceMs {
+                Text("ai.selfTest.latency \(Int(ms))")
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+            }
+        }
+        .padding(.vertical, 4)
     }
 }
 

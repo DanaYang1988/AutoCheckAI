@@ -780,6 +780,42 @@
         "en" : { "stringUnit" : { "state" : "translated", "value" : "Storage unavailable: inspection records will NOT be saved after app restart" } },
         "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "存储不可用：检测记录在重启后不会保存" } }
       }
+    },
+    "ai.selfTest" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Run model self-test" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "模型自检" } }
+      }
+    },
+    "ai.selfTest.passed" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Self-test passed: detection ran on test image" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "自检通过：已在测试图片上完成推理" } }
+      }
+    },
+    "ai.selfTest.modelMissing" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Detector model not installed — self-test cannot run" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "检测模型未接入，无法自检（详见 Docs/ai-training-pipeline.md）" } }
+      }
+    },
+    "ai.selfTest.imageMissing" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "No test image configured — add one to SeedData/TestImages/" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "未配置测试图片——请放入 SeedData/TestImages/" } }
+      }
+    },
+    "ai.selfTest.latency" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Inference: %lld ms" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "推理耗时：%lld 毫秒" } }
+      }
+    },
+    "error.modelLoadFailed" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Model file missing or corrupted. Check Settings > Model Versions." } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "模型文件缺失或损坏。请检查 设置 > 模型版本。" } }
+      }
     }
   },
   "version" : "1.0"
