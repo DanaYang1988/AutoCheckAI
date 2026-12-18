@@ -17,7 +17,9 @@ final class VisionContourService: AIInferenceService, @unchecked Sendable {
             let handler = VNImageRequestHandler(cvPixelBuffer: pixelBuffer, options: [:])
             do {
                 try handler.perform([request])
-                let contours = (request.results ?? []).map { observation -> AIContour in
+                // 显式类型声明，避免 Optional.map / 数组 map 推断歧义
+                let observations: [VNContoursObservation] = request.results ?? []
+                let contours: [AIContour] = observations.map { observation in
                     AIContour(
                         normalizedPoints: observation.normalizedPath.points(),
                         pointCount: observation.contourCount,
