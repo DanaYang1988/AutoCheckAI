@@ -140,6 +140,14 @@ struct WorkbenchView: View {
             ) {
                 path.append(.collection)
             }
+
+            DashboardEntry(
+                title: "dashboard.qrScan",
+                systemImage: "qrcode.viewfinder",
+                count: nil
+            ) {
+                path.append(.qrScan)
+            }
         }
         .padding(.horizontal)
     }
@@ -210,6 +218,21 @@ struct WorkbenchView: View {
 
         case .collection:
             CollectionHomeView()
+
+        case .qrScan:
+            QRScanView { modelCode, partIDRaw in
+                // 扫码自动调用对应零件检测程序：预置车型/规则集/零件，直接进检测链路
+                flow.reset()
+                flow.vehicleCode = modelCode
+                flow.presetPartIDRaw = partIDRaw
+                if let ruleSet = InspectionFlowModel.activeRuleSet(for: modelCode, context: modelContext) {
+                    flow.ruleSet = ruleSet
+                    path.removeLast() // 退出扫码页
+                    path.append(.checklist)
+                } else {
+                    flow.errorMessageKey = "checklist.noRuleset"
+                }
+            }
         }
     }
 

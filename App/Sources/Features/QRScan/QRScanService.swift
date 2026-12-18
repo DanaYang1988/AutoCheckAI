@@ -1,0 +1,83 @@
+import AVFoundation
+import Foundation
+import UIKit
+
+extension AVCaptureMetadataOutput: @unchecked Sendable {}
+
+/// 二维码扫描服务（独立于 CameraService：使用 AVCaptureMetadataOutput 流式识别，
+/// 不需要拍照）。Vision 的 VNDetectBarcodesRequest 需要逐帧图像，
+/// 元数据输出是系统级扫码方案，更省电且免训练。
+@MainActor
+final class QRScanService: NSObject, AVCaptureMetadataOutputObjectsDelegate {
+    private let sessionQueue = DispatchQueue(label: "autocheck.qr.session")
+    private let session = AVCaptureSession()
+    private let metadataOutput = AVCaptureMetadataOutput()
+    private var isConfigured = false
+
+    /// 扫码回调（主线程，内容为二维码原始字符串）
+    var onScan: ((String) -> Void)?
+
+    static var isBackCameraAvailable: Bool {
+        AVCaptureDevice.default(.builtInWideAngleCamera, for: .video, position: .back) != nil
+    }
+
+    static var authorizationStatus: AVAuthorizationStatus {
+        AVCaptureDevice.authorizationStatus(for: .video)
+    }
+
+    static func requestAccess() async -> Bool {
+        await AVCaptureDevice.requestAccess(for: .video)
+    }
+
+    func makePreviewLayer() -> AVCaptureVideoPreviewLayer {
+        let layer = AVCaptureVideoPreviewLayer(session: session)
+        layer.videoGravity = .resizeAspectFill
+        return layer
+    }
+
+    func configure() throws {
+        guard !isConfigured else { return }
+        guard Self.isBackCameraAvailable,
+              let device = AVCaptureDevice.default(.builtInWideAngleCamera, for: .video, position: .back),
+              let input = try? AVCaptureDeviceInput(device: device) else {
+            throw CameraServiceError.deviceUnsupported
+        }
+        sessionQueue.async { [session, metadataOutput] in
+            session.beginConfiguration()
+            if session.canAddInput(input), session.canAddOutput(metadataOutput) {
+                session.addInput(input)
+                session.addOutput(metadataOutput)
+                metadataOutput.metadataObjectTypes = [.qr]
+                session.commitConfiguration()
+            } else {
+                session.commitConfiguration()
+            }
+        }
+        isConfigured = true
+    }
+
+    func start() {
+        sessionQueue.async { [session] in
+            if !session.isRunning { session.startRunning() }
+        }
+    }
+
+    func stop() {
+        sessionQueue.async { [session] in
+            if session.isRunning { session.stopRunning() }
+        }
+    }
+
+    /// 委托回调在任意队列 → 跳回主线程
+    nonisolated func metadataOutput(
+        _ output: AVCaptureMetadataOutput,
+        didOutput metadataObjects: [AVMetadataObject],
+        from connection: AVCaptureConnection
+    ) {
+        guard let object = metadataObjects.first as? AVMetadataMachineReadableCodeObject,
+              let content = object.stringValue else { return }
+        Task { @MainActor in
+            self.onScan?(content)
+        }
+    }
+}

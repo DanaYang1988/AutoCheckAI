@@ -13,6 +13,8 @@ import AutoCheckCore
 final class InspectionFlowModel {
     /// 选中的车型代号
     var vehicleCode: String?
+    /// 扫码预置的零件号（协议第 6 条：检测成像图保存到该零件固定文件夹）
+    var presetPartIDRaw: String?
     /// 该车型当前激活的规则集（从 SwiftData 加载）
     var ruleSet: AssemblyRuleSet?
     /// 拍摄原图（已做 EXIF 方向归一化，后续所有坐标以视觉正立图像为准）
@@ -71,6 +73,18 @@ final class InspectionFlowModel {
         }
         let metrics = VImageQualityMetrics().computeMetrics(pixels: gray, in: guideROI())
         qualityDecision = QualityGate.decide(metrics)
+    }
+
+    /// 某车型当前激活的规则集（车型选择页与扫码页共用）
+    static func activeRuleSet(for code: String, context: ModelContext) -> AssemblyRuleSet? {
+        let descriptor = FetchDescriptor<RuleSetEntity>(
+            predicate: #Predicate { $0.vehicleModelCode == code && $0.isActive }
+        )
+        guard let entity = try? context.fetch(descriptor).first,
+              let ruleSet = try? JSONDecoder().decode(AssemblyRuleSet.self, from: entity.payloadJSON) else {
+            return nil
+        }
+        return ruleSet
     }
 
     // MARK: - 真实模型推理（阶段二）
@@ -247,6 +261,17 @@ final class InspectionFlowModel {
             )
             context.insert(record)
             try context.save()
+
+            // 协议第 6 条：扫码检测时，成像图额外保存到按零件命名的固定文件夹
+            if let presetPartIDRaw {
+                let sourceURL = ImageStore.shared.url(forRelativePath: relativePath)
+                do {
+                    try DetectionImageFolder.saveCopy(partID: presetPartIDRaw, imageID: id.uuidString, sourceURL: sourceURL)
+                } catch {
+                    // 固定文件夹复制失败不影响检测主链路（记录已保存），仅记日志
+                    print("[AutoCheckAI] 零件文件夹保存失败：\(error)")
+                }
+            }
 
             result = evaluation
             inspectionID = id

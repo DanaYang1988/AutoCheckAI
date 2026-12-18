@@ -57,23 +57,11 @@ struct VehicleSelectionView: View {
 
     private func select(_ vehicle: VehicleModelEntity) {
         flow.vehicleCode = vehicle.code
-        guard let ruleSet = activeRuleSet(for: vehicle.code) else {
+        guard let ruleSet = InspectionFlowModel.activeRuleSet(for: vehicle.code, context: modelContext) else {
             flow.errorMessageKey = "checklist.noRuleset"
             return
         }
         flow.ruleSet = ruleSet
         onSelected()
-    }
-
-    /// 该车型当前激活的规则集（payloadJSON 由 Core 的 AssemblyRuleSet 解码）
-    private func activeRuleSet(for code: String) -> AssemblyRuleSet? {
-        let descriptor = FetchDescriptor<RuleSetEntity>(
-            predicate: #Predicate { $0.vehicleModelCode == code && $0.isActive }
-        )
-        guard let entity = try? modelContext.fetch(descriptor).first,
-              let ruleSet = try? JSONDecoder().decode(AssemblyRuleSet.self, from: entity.payloadJSON) else {
-            return nil
-        }
-        return ruleSet
     }
 }

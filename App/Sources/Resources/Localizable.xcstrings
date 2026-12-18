@@ -1224,6 +1224,66 @@
         "en" : { "stringUnit" : { "state" : "translated", "value" : "Integrity check failed (%lld item(s)) — originals untouched" } },
         "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "导出完整性校验失败（%lld 项）——原始数据未受影响" } }
       }
+    },
+    "dashboard.qrScan" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "QR Scan" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "扫码检测" } }
+      }
+    },
+    "qr.scanTitle" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Scan Part QR Code" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "扫描零件二维码" } }
+      }
+    },
+    "qr.scanHint" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Align the QR code within the frame" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "将二维码对准取景框" } }
+      }
+    },
+    "qr.matched" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Recognized — entering inspection…" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "已识别，正在进入检测…" } }
+      }
+    },
+    "qr.unknown" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Unknown QR content — part not in library" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "未识别的二维码内容（零件不在零件库）" } }
+      }
+    },
+    "qr.invalid" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Invalid QR format" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "二维码格式无效" } }
+      }
+    },
+    "qr.mismatch" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Model and part mismatch" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "型号与零件不匹配" } }
+      }
+    },
+    "qr.simulatorHint" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "No camera on simulator — enter part ID manually" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "模拟器无相机，请手动输入零件号" } }
+      }
+    },
+    "qr.simulatorPlaceholder" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Part ID, e.g. T15-8400020" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "零件号，如 T15-8400020" } }
+      }
+    },
+    "qr.simulateScan" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Simulate Scan" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "模拟扫码" } }
+      }
     }
   },
   "version" : "1.0"

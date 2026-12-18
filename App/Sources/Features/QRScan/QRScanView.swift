@@ -1,0 +1,219 @@
+import SwiftUI
+import SwiftData
+
+/// 扫码页：相机实时扫码（模拟器降级为手动输入零件号）。
+/// 识别成功 → 自动匹配车型+零件 → 回调进入检测流程（协议：扫码自动调用对应零件检测程序）。
+struct QRScanView: View {
+    @Environment(\.modelContext) private var modelContext
+    @Query private var allParts: [PartEntity]
+
+    /// 识别成功回调（车型代号 + 零件号）
+    let onMatched: (String, String) -> Void
+
+    @State private var knownParts: [String: String] = [:]
+    @State private var lastContent: String?
+    @State private var statusKey: String?
+    @State private var manualInput = ""
+
+    var body: some View {
+        ZStack {
+            #if targetEnvironment(simulator)
+            simulatorInput
+            #else
+            QRScanRepresentable(onScan: handleScan)
+            scanFrame
+            #endif
+
+            VStack {
+                Spacer()
+                if let statusKey {
+                    Text(LocalizedStringKey(statusKey))
+                        .font(.subheadline.bold())
+                        .foregroundStyle(statusKey == "qr.matched" ? AppTheme.ok : AppTheme.ng)
+                        .padding(.horizontal, 14)
+                        .padding(.vertical, 8)
+                        .background(.white.opacity(0.92), in: Capsule())
+                        .padding(.bottom, 24)
+                } else {
+                    Text("qr.scanHint")
+                        .font(.footnote)
+                        .foregroundStyle(.white.opacity(0.9))
+                        .padding(.horizontal, 14)
+                        .padding(.vertical, 8)
+                        .background(.black.opacity(0.5), in: Capsule())
+                        .padding(.bottom, 24)
+                }
+            }
+        }
+        .themeBackground()
+        .navigationTitle("qr.scanTitle")
+        .navigationBarTitleDisplayMode(.inline)
+        .onAppear {
+            // 零件库 → 零件号映射（partIDRaw → 所属车型代号）
+            var map: [String: String] = [:]
+            for part in allParts {
+                if map[part.partIDRaw] == nil, let model = part.vehicleModels.first?.code {
+                    map[part.partIDRaw] = model
+                }
+            }
+            knownParts = map
+        }
+    }
+
+    // MARK: - 模拟器：手动输入兜底
+
+    private var simulatorInput: some View {
+        VStack(spacing: 16) {
+            Text("qr.simulatorHint")
+                .font(.subheadline)
+                .foregroundStyle(.secondary)
+            TextField("qr.simulatorPlaceholder", text: $manualInput)
+                .textFieldStyle(.roundedBorder)
+                .frame(maxWidth: 320)
+            Button("qr.simulateScan") {
+                handleScan(manualInput)
+            }
+            .buttonStyle(PrimaryActionButtonStyle())
+            .frame(maxWidth: 320)
+        }
+        .padding()
+    }
+
+    // MARK: - 取景框
+
+    private var scanFrame: some View {
+        GeometryReader { geometry in
+            let side = min(geometry.size.width, geometry.size.height) * 0.6
+            RoundedRectangle(cornerRadius: 16)
+                .strokeBorder(AppTheme.review, lineWidth: 3)
+                .frame(width: side, height: side)
+                .position(x: geometry.size.width / 2, y: geometry.size.height / 2)
+        }
+        .allowsHitTesting(false)
+    }
+
+    // MARK: - 扫码处理
+
+    private func handleScan(_ content: String) {
+        guard content != lastContent else { return } // 同一帧重复回调
+        lastContent = content
+        switch QRCodeParser.parse(content, knownParts: knownParts) {
+        case .matched(let modelCode, let partID):
+            statusKey = "qr.matched"
+            // 自动调用对应零件检测程序（短暂展示识别结果后进入）
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) {
+                onMatched(modelCode, partID)
+            }
+        case .unknownPart:
+            statusKey = "qr.unknown"
+        case .invalid:
+            statusKey = "qr.invalid"
+        case .modelMismatch:
+            statusKey = "qr.mismatch"
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 2.5) {
+            statusKey = nil
+            lastContent = nil
+        }
+    }
+}
+
+/// UIKit 扫码控制器薄壳（会话逻辑在 QRScanService）
+struct QRScanRepresentable: UIViewControllerRepresentable {
+    let onScan: (String) -> Void
+
+    func makeUIViewController(context: Context) -> QRScanViewController {
+        let controller = QRScanViewController()
+        controller.onScan = onScan
+        return controller
+    }
+
+    func updateUIViewController(_ uiViewController: QRScanViewController, context: Context) {
+        uiViewController.onScan = onScan
+    }
+}
+
+final class QRScanViewController: UIViewController {
+    private let service = QRScanService()
+    private var previewLayer: AVCaptureVideoPreviewLayer?
+    private var isStarted = false
+    var onScan: ((String) -> Void)?
+
+    override func viewDidLoad() {
+        super.viewDidLoad()
+        view.backgroundColor = .black
+        Task {
+            await setup()
+        }
+    }
+
+    override func viewWillAppear(_ animated: Bool) {
+        super.viewWillAppear(animated)
+        if !isStarted, QRScanService.authorizationStatus == .authorized {
+            service.start()
+            isStarted = true
+        }
+    }
+
+    override func viewWillDisappear(_ animated: Bool) {
+        super.viewWillDisappear(animated)
+        service.stop()
+        isStarted = false
+    }
+
+    override func viewDidLayoutSubviews() {
+        super.viewDidLayoutSubviews()
+        previewLayer?.frame = view.bounds
+    }
+
+    private func setup() async {
+        guard QRScanService.isBackCameraAvailable else {
+            showMessage(NSLocalizedString("camera.unavailable", comment: ""))
+            return
+        }
+        switch QRScanService.authorizationStatus {
+        case .authorized:
+            configureAndStart()
+        case .notDetermined:
+            if await QRScanService.requestAccess() {
+                configureAndStart()
+            } else {
+                showMessage(NSLocalizedString("capture.permissionDenied", comment: ""))
+            }
+        default:
+            showMessage(NSLocalizedString("capture.permissionDenied", comment: ""))
+        }
+    }
+
+    private func configureAndStart() {
+        do {
+            try service.configure()
+            let layer = service.makePreviewLayer()
+            layer.frame = view.bounds
+            view.layer.insertSublayer(layer, at: 0)
+            previewLayer = layer
+            service.onScan = { [weak self] content in
+                self?.onScan?(content)
+            }
+            service.start()
+            isStarted = true
+        } catch {
+            showMessage(NSLocalizedString("camera.unavailable", comment: ""))
+        }
+    }
+
+    private func showMessage(_ text: String) {
+        let label = UILabel()
+        label.text = text
+        label.textColor = .white
+        label.numberOfLines = 0
+        label.textAlignment = .center
+        label.translatesAutoresizingMaskIntoConstraints = false
+        view.addSubview(label)
+        NSLayoutConstraint.activate([
+            label.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 32),
+            label.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -32),
+            label.centerYAnchor.constraint(equalTo: view.centerYAnchor)
+        ])
+    }
+}

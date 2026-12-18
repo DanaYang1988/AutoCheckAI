@@ -16,4 +16,6 @@ enum WorkbenchRoute: Hashable {
     case history
     // 数据采集（阶段三 A）
     case collection
+    // 扫码检测（协议第 6 条）
+    case qrScan
 }
