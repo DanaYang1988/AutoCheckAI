@@ -23,8 +23,11 @@ jobs:
         run: |
           python - << 'EOF'
           import coremltools as ct
+          import onnx
+          onnx_model = onnx.load("training-export/best.onnx")
           model = ct.convert(
-              "training-export/best.onnx",
+              onnx_model,
+              source="onnx",
               minimum_deployment_target=ct.target.iOS17,
               compute_units=ct.ComputeUnit.ALL,
           )
