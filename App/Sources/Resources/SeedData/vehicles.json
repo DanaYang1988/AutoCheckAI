@@ -25,6 +25,18 @@
       ]
     },
     {
+      "code": "PILOT",
+      "nameEn": "Pilot Sample Parts",
+      "nameZh": "试点样本零件（真实模型验证）",
+      "category": "body",
+      "isActive": true,
+      "parts": [
+        { "partID": "111", "nameEn": "Pilot Sample Part 111", "nameZh": "试点样本零件 111", "category": "pilot", "symbol": "cube" },
+        { "partID": "222", "nameEn": "Pilot Sample Part 222 (Similar)", "nameZh": "试点样本零件 222（对比相似件）", "category": "pilot", "symbol": "cube.transparent" },
+        { "partID": "333", "nameEn": "Pilot Sample Part 333", "nameZh": "试点样本零件 333", "category": "pilot", "symbol": "shippingbox" }
+      ]
+    },
+    {
       "code": "T15",
       "nameEn": "T15 Aluminum Body Parts",
       "nameZh": "T15 车身铝型件",

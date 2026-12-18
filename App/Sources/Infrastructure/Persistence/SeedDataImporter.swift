@@ -104,13 +104,13 @@ enum SeedDataImporter {
             isDemo: true
         ))
         context.insert(MLModelInfoEntity(
-            name: "part-detector-coreml",
-            version: "未接入",
-            bundleFileName: nil,
+            name: "part-detector",
+            version: "0.1.0-pilot",
+            bundleFileName: "part-detector.mlmodelc",
             inputWidth: 640,
             inputHeight: 640,
-            supportedVehicleCodes: [],
-            installedAt: nil,
+            supportedVehicleCodes: ["PILOT"],
+            installedAt: Date(),
             isDemo: false
         ))
 

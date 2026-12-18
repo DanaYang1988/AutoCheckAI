@@ -6,13 +6,15 @@
 
 | 文件 | 用途 | 状态 |
 |---|---|---|
-| `part-detector.mlmodelc` | 多目标零件检测（YOLO 系） | ❌ 未接入（无训练数据） |
+| `part-detector.mlmodelc` | 多目标零件检测（YOLO11n） | ✅ **已接入（试点版 0.1.0-pilot，类别 111/222/333/unknown）** |
 | `part-classifier.mlmodelc` | 相似零件细分类 | ❌ 未接入 |
 | `part-embedding.mlmodelc` | 零件特征向量（512 维，检索用） | ❌ 未接入 |
 | `part-segmenter.mlmodelc` | 实例分割（可选能力） | ❌ 未接入 |
 | `hole-detector.mlmodelc` | 局部特征-孔位检测（可选能力） | ❌ 未接入 |
 
-**当前没有任何模型文件**：App 处于演示模式（设置页可关闭演示模式，但会明确提示"真实 AI 模型尚未接入"），不会把模拟识别伪装成真实 AI。
+**试点模型已接入**：`part-detector` 为 27 张全图框试点数据训练的 YOLO11n
+（mAP50≈0.94，验证训练→导出→编译→接入全链路）。适用于 **PILOT 车型**
+（零件 111/222/333），其他车型在真实模型训练完成前保持演示模式。
 
 ## 接入步骤（训练完成导出后）
 

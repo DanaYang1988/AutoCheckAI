@@ -1,0 +1,27 @@
+{
+  "version": "1.0.0",
+  "vehicleModelCode": "PILOT",
+  "expectations": [
+    {
+      "partID": "111",
+      "requiredCount": 1,
+      "similarPartIDs": ["222"],
+      "requiresOrientationCheck": false,
+      "orientationToleranceDegrees": 15
+    },
+    {
+      "partID": "222",
+      "requiredCount": 1,
+      "similarPartIDs": ["111"],
+      "requiresOrientationCheck": false,
+      "orientationToleranceDegrees": 15
+    },
+    {
+      "partID": "333",
+      "requiredCount": 1,
+      "similarPartIDs": [],
+      "requiresOrientationCheck": false,
+      "orientationToleranceDegrees": 15
+    }
+  ]
+}

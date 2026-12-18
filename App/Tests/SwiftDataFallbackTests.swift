@@ -61,14 +61,14 @@ final class SwiftDataFallbackTests: XCTestCase {
         let context = result.container.mainContext
         try SeedDataImporter.importIfNeeded(context: context)
 
-        XCTAssertEqual(try context.fetchCount(FetchDescriptor<VehicleModelEntity>()), 3, "BJ7 + T7 + T15")
-        XCTAssertEqual(try context.fetchCount(FetchDescriptor<PartEntity>()), 21)
-        XCTAssertEqual(try context.fetchCount(FetchDescriptor<RuleSetEntity>()), 3, "bj7 + t7 + t15 规则集")
-        XCTAssertEqual(try context.fetchCount(FetchDescriptor<MLModelInfoEntity>()), 2, "演示模型 + 未接入占位")
+        XCTAssertEqual(try context.fetchCount(FetchDescriptor<VehicleModelEntity>()), 4, "BJ7 + T7 + T15 + PILOT")
+        XCTAssertEqual(try context.fetchCount(FetchDescriptor<PartEntity>()), 24)
+        XCTAssertEqual(try context.fetchCount(FetchDescriptor<RuleSetEntity>()), 4, "bj7 + t7 + t15 + pilot 规则集")
+        XCTAssertEqual(try context.fetchCount(FetchDescriptor<MLModelInfoEntity>()), 2, "演示模型 + 已接入试点模型")
 
         // 幂等：二次导入不重复
         try SeedDataImporter.importIfNeeded(context: context)
-        XCTAssertEqual(try context.fetchCount(FetchDescriptor<VehicleModelEntity>()), 3)
+        XCTAssertEqual(try context.fetchCount(FetchDescriptor<VehicleModelEntity>()), 4)
     }
 
     /// 种子导入在磁盘模式下同样通过（对照）
@@ -82,6 +82,6 @@ final class SwiftDataFallbackTests: XCTestCase {
         XCTAssertTrue(result.isPersistent)
         let context = result.container.mainContext
         try SeedDataImporter.importIfNeeded(context: context)
-        XCTAssertEqual(try context.fetchCount(FetchDescriptor<VehicleModelEntity>()), 3)
+        XCTAssertEqual(try context.fetchCount(FetchDescriptor<VehicleModelEntity>()), 4)
     }
 }
