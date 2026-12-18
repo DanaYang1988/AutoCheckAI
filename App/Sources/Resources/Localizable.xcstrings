@@ -732,6 +732,48 @@
         "en" : { "stringUnit" : { "state" : "translated", "value" : "Unable to read this record" } },
         "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "无法读取该记录" } }
       }
+    },
+    "camera.unavailable" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "No rear camera available on this device" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "该设备无可用后置摄像头" } }
+      }
+    },
+    "error.lowResolution" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Capture resolution too low (min 1280×720). Move closer and retake." } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "拍摄分辨率不足（最低 1280×720）。请靠近拍摄后重试。" } }
+      }
+    },
+    "capture.mode.full" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Full" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "原图" } }
+      }
+    },
+    "capture.mode.closeup" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Close-up" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "特写" } }
+      }
+    },
+    "capture.guide.distance" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Distance 30–50cm" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "距离 30–50cm" } }
+      }
+    },
+    "capture.guide.angle" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Face the part surface" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "正对零件表面" } }
+      }
+    },
+    "capture.guide.light" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Avoid glare and shadows" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "避免强反光与阴影" } }
+      }
     }
   },
   "version" : "1.0"

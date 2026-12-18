@@ -2,37 +2,44 @@ import AVFoundation
 import SwiftUI
 import UIKit
 
-// AVCaptureSession/PhotoOutput 是 ObjC 类、SDK 未声明 Sendable；
-// 我们只在 sessionQueue 串行队列上使用它们（单一队列访问 = 事实线程安全），
-// 以 @unchecked Sendable 声明换取在 @Sendable 闭包中按值捕获（Apple 官方示例同款做法）。
-extension AVCaptureSession: @unchecked Sendable {}
-extension AVCapturePhotoOutput: @unchecked Sendable {}
-
-/// 相机拍摄视图（UIViewRepresentable 包装 AVCaptureSession）。
-/// 模拟器无相机，由 CaptureFlowView 降级为 PhotosPicker，不进入本视图。
+/// 相机视图薄壳：只负责把 CameraService 接入 UIKit 视图层级与 SwiftUI 绑定，
+/// 相机逻辑全部在 CameraService（独立服务，见 CameraService.swift）。
+/// 模拟器无相机时由 CaptureFlowView 降级为 PhotosPicker，不进入本视图。
 struct CameraView: UIViewControllerRepresentable {
-    /// 拍摄完成回调（原始 JPEG Data，方向归一化由调用方处理）
+    /// 快门触发计数（递增一次拍一张）
+    @Binding var captureTrigger: Int
+    /// 手动对焦点（视图坐标，设置后控制器消费并置 nil）
+    @Binding var focusPoint: CGPoint?
+    /// 变焦倍率（1 = 原图，2 = 特写）
+    @Binding var zoomFactor: CGFloat
+    /// 拍摄完成回调（JPEG Data，方向归一化由调用方处理）
     let onCapture: (Data) -> Void
 
     func makeUIViewController(context: Context) -> CameraViewController {
         let controller = CameraViewController()
         controller.onCapture = onCapture
+        controller.apply(captureTrigger: captureTrigger, focusPoint: nil, zoom: zoomFactor)
         return controller
     }
 
     func updateUIViewController(_ uiViewController: CameraViewController, context: Context) {
         uiViewController.onCapture = onCapture
+        uiViewController.apply(captureTrigger: captureTrigger, focusPoint: focusPoint, zoom: zoomFactor)
+        // 对焦点只消费一次
+        if focusPoint != nil {
+            DispatchQueue.main.async { self.focusPoint = nil }
+        }
     }
 }
 
-final class CameraViewController: UIViewController, AVCapturePhotoCaptureDelegate {
-    // AVFoundation 对象的全部使用（配置/启停/拍摄）统一派发到 sessionQueue 串行执行，
-    // 配合文件顶部的 @unchecked Sendable 声明在 Swift 6 下按值捕获。
-    private let session = AVCaptureSession()
-    private let photoOutput = AVCapturePhotoOutput()
-    private let sessionQueue = DispatchQueue(label: "autocheck.camera.session")
-
+/// 薄壳控制器：预览层挂载、权限编排、绑定消费。
+final class CameraViewController: UIViewController {
+    private let service = CameraService()
     private var previewLayer: AVCaptureVideoPreviewLayer?
+    private var isStarted = false
+    /// nil = 首次 apply 只记录计数不拍摄（避免视图创建即触发快门）
+    private var lastCaptureTrigger: Int?
+    private var lastZoom: CGFloat = 1
     private var permissionDeniedOverlay: UILabel?
 
     var onCapture: ((Data) -> Void)?
@@ -40,52 +47,23 @@ final class CameraViewController: UIViewController, AVCapturePhotoCaptureDelegat
     override func viewDidLoad() {
         super.viewDidLoad()
         view.backgroundColor = .black
-        setupPreview()
-        // 快门通知（CaptureFlowView 的 ShutterButton 触发）
-        NotificationCenter.default.addObserver(
-            self,
-            selector: #selector(handleCaptureRequested),
-            name: .captureRequested,
-            object: nil
-        )
         Task {
-            await checkPermissionAndConfigure()
+            await setup()
         }
-    }
-
-    deinit {
-        NotificationCenter.default.removeObserver(self)
-    }
-
-    /// 快门通知处理。NotificationCenter 选择器在 post 线程回调——
-    /// 当前唯一 post 点（CaptureFlowView 的按钮动作）在主线程，
-    /// 若未来从后台线程 post 需在此显式切回主线程。
-    @objc private func handleCaptureRequested() {
-        capturePhoto()
     }
 
     override func viewWillAppear(_ animated: Bool) {
         super.viewWillAppear(animated)
-        sessionQueue.async { [session] in
-            if !session.isRunning { session.startRunning() }
+        if isStarted == false, service.authorizationStatus == .authorized {
+            service.start()
+            isStarted = true
         }
     }
 
     override func viewWillDisappear(_ animated: Bool) {
         super.viewWillDisappear(animated)
-        sessionQueue.async { [session] in
-            if session.isRunning { session.stopRunning() }
-        }
-    }
-
-    // MARK: - 配置
-
-    private func setupPreview() {
-        let layer = AVCaptureVideoPreviewLayer(session: session)
-        layer.videoGravity = .resizeAspectFill
-        layer.frame = view.bounds
-        view.layer.insertSublayer(layer, at: 0)
-        previewLayer = layer
+        service.stop()
+        isStarted = false
     }
 
     override func viewDidLayoutSubviews() {
@@ -93,68 +71,70 @@ final class CameraViewController: UIViewController, AVCapturePhotoCaptureDelegat
         previewLayer?.frame = view.bounds
     }
 
-    private func checkPermissionAndConfigure() async {
-        switch AVCaptureDevice.authorizationStatus(for: .video) {
+    /// SwiftUI 绑定变化入口：快门/对焦/变焦
+    func apply(captureTrigger: Int, focusPoint: CGPoint?, zoom: CGFloat) {
+        if zoom != lastZoom {
+            lastZoom = zoom
+            service.setZoom(zoom)
+        }
+        if let focusPoint, let layer = previewLayer {
+            service.focusAndExpose(atViewPoint: focusPoint, in: layer)
+        }
+        if let last = lastCaptureTrigger, captureTrigger != last {
+            capture()
+        }
+        lastCaptureTrigger = captureTrigger
+    }
+
+    private func capture() {
+        Task {
+            do {
+                let data = try await service.capturePhoto()
+                onCapture?(data)
+            } catch {
+                // 拍摄失败：静默忽略（用户可再按快门）；错误详情可在真机测试阶段增强
+            }
+        }
+    }
+
+    // MARK: - 初始化编排
+
+    private func setup() async {
+        guard CameraService.isBackCameraAvailable else {
+            showMessage(NSLocalizedString("camera.unavailable", comment: ""))
+            return
+        }
+        switch CameraService.authorizationStatus {
         case .authorized:
-            configureSession()
+            configureAndStart()
         case .notDetermined:
-            if await AVCaptureDevice.requestAccess(for: .video) {
-                configureSession()
+            if await CameraService.requestAccess() {
+                configureAndStart()
             } else {
-                showPermissionDenied()
+                showMessage(NSLocalizedString("capture.permissionDenied", comment: ""))
             }
         default:
-            showPermissionDenied()
+            showMessage(NSLocalizedString("capture.permissionDenied", comment: ""))
         }
     }
 
-    private func configureSession() {
-        guard session.inputs.isEmpty else { return }
-        // 捕获列表只捕获 nonisolated(unsafe) 属性，不在 @Sendable 闭包中访问 self
-        sessionQueue.async { [session, photoOutput] in
-            session.beginConfiguration()
-            session.sessionPreset = .photo
-            if let device = AVCaptureDevice.default(.builtInWideAngleCamera, for: .video, position: .back),
-               let input = try? AVCaptureDeviceInput(device: device),
-               session.canAddInput(input) {
-                session.addInput(input)
-            }
-            if session.canAddOutput(photoOutput) {
-                session.addOutput(photoOutput)
-            }
-            session.commitConfiguration()
+    private func configureAndStart() {
+        do {
+            try service.configure()
+            let layer = service.makePreviewLayer()
+            layer.frame = view.bounds
+            view.layer.insertSublayer(layer, at: 0)
+            previewLayer = layer
+            service.start()
+            isStarted = true
+        } catch {
+            showMessage(NSLocalizedString("camera.unavailable", comment: ""))
         }
     }
 
-    // MARK: - 拍摄
-
-    func capturePhoto() {
-        // 注意：与 sessionQueue 上的配置存在轻微竞态窗口（运行时健壮性事项，
-        // 非编译问题），阶段一接受；真机验证时观察是否需要串行化（见
-        // Docs/device-verification-checklist.md）。delegate: self 保持主线程直调，
-        // 移入 @Sendable 闭包会因捕获非 Sendable 的 self 导致编译失败。
-        guard session.isRunning else { return }
-        let settings = AVCapturePhotoSettings()
-        photoOutput.capturePhoto(with: settings, delegate: self)
-    }
-
-    /// 委托回调在 AVCapturePhotoOutput 的任意队列执行 → 切回主线程再回调 UI
-    nonisolated func photoOutput(
-        _ output: AVCapturePhotoOutput,
-        didFinishProcessingPhoto photo: AVCapturePhoto,
-        error: Error?
-    ) {
-        guard error == nil, let data = photo.fileDataRepresentation() else { return }
-        Task { @MainActor in
-            self.onCapture?(data)
-        }
-    }
-
-    // MARK: - 权限被拒
-
-    private func showPermissionDenied() {
+    private func showMessage(_ text: String) {
         let label = UILabel()
-        label.text = NSLocalizedString("capture.permissionDenied", comment: "")
+        label.text = text
         label.textColor = .white
         label.numberOfLines = 0
         label.textAlignment = .center

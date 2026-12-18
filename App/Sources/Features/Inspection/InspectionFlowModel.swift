@@ -55,10 +55,15 @@ final class InspectionFlowModel {
         )
     }
 
-    /// 拍摄质量检测：灰度像素 + ROI → vImage 指标 → 质量门判定（纯逻辑在 Core）
+    /// 拍摄质量检测：分辨率门 → 灰度像素 + ROI → vImage 指标 → 质量门判定（判定纯逻辑在 Core）。
     func runQualityGate() {
         guard let image = capturedImage, let gray = image.grayPixelBuffer() else {
             errorMessageKey = "error.imageProcessing"
+            return
+        }
+        // 分辨率门（第一道防线，App 层策略）：过低分辨率无法支撑零件识别，直接拒绝并提示
+        guard CameraService.resolutionIsSufficient(pixels: gray) else {
+            errorMessageKey = "error.lowResolution"
             return
         }
         let metrics = VImageQualityMetrics().computeMetrics(pixels: gray, in: guideROI())
