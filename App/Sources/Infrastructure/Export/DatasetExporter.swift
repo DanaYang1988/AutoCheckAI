@@ -144,7 +144,7 @@ enum DatasetExporter {
                 )
             }
             zipEntries.append(MinimalZIPWriter.Entry(name: "metadata.csv", data: try Data(contentsOf: csvURL)))
-            zipEntries.append(MinimalZIPWriter.Entry(name: "manifest.json", data: DatasetManifest.encode(manifest)))
+            zipEntries.append(MinimalZIPWriter.Entry(name: "manifest.json", data: try DatasetManifest.encode(manifest)))
             let zipURL = runDir.appendingPathComponent("dataset.zip")
             try MinimalZIPWriter.archive(entries: zipEntries).write(to: zipURL)
             createdPaths.append(zipURL)

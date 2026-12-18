@@ -73,8 +73,8 @@ final class CollectionImageStore: @unchecked Sendable {
         return (true, data.count, hash, hash == expectedSHA256)
     }
 
-    /// SHA-256 hex（CryptoKit，纯函数）。
+    /// SHA-256 hex（委托非隔离纯函数，兼容 MainActor 与后台上下文）。
     static func sha256Hex(_ data: Data) -> String {
-        SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
+        SHA256Util.hex(data)
     }
 }

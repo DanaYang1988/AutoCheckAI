@@ -1,4 +1,13 @@
+import CryptoKit
 import Foundation
+
+/// SHA-256 hex（非隔离纯函数——ZIP 复核等非 MainActor 上下文使用；
+/// CollectionImageStore.sha256Hex 为 MainActor 变体，内部委托本函数）。
+enum SHA256Util {
+    static func hex(_ data: Data) -> String {
+        SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
+    }
+}
 
 /// CRC32（表驱动，IEEE 802.3 多项式 0xEDB88320）。
 /// 纯 Swift 实现——系统无公开原生 ZIP API，STORED 模式无需压缩算法，
