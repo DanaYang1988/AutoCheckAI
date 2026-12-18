@@ -9,6 +9,17 @@ import AutoCheckCore
 final class AIPipelineTests: XCTestCase {
     private let classNames = ["BJ7-HINGE-L", "BJ7-HINGE-R", "unknown"]
 
+    /// MLMultiArray 未初始化单元格含垃圾位（可能为 NaN），测试须显式填充：
+    /// 构造全零数组后再定点注入目标值
+    @MainActor
+    private func zeroArray(shape: [Int]) throws -> MLMultiArray {
+        let array = try MLMultiArray(shape: shape.map { NSNumber(value: $0) }, dataType: .double)
+        for i in 0..<array.count {
+            array[i] = NSNumber(value: 0.0)
+        }
+        return array
+    }
+
     // MARK: - NMS 解析
 
     @MainActor
@@ -73,7 +84,7 @@ final class AIPipelineTests: XCTestCase {
 
     @MainActor
     func testEmbeddingNormalizedAndSearchable() throws {
-        let array = try MLMultiArray(shape: [1, 512], dataType: .double)
+        let array = try zeroArray(shape: [1, 512])
         array[[0, 0] as [NSNumber]] = 3.0
         array[[0, 1] as [NSNumber]] = 4.0
         let vector = try AIOutputParser.parseEmbedding(array: array)
@@ -90,7 +101,7 @@ final class AIPipelineTests: XCTestCase {
 
     @MainActor
     func testEmbeddingRejectsAllZero() throws {
-        let array = try MLMultiArray(shape: [1, 512], dataType: .double)
+        let array = try zeroArray(shape: [1, 512])
         XCTAssertThrowsError(try AIOutputParser.parseEmbedding(array: array))
     }
 
@@ -175,8 +186,11 @@ final class AIPipelineTests: XCTestCase {
 
     @MainActor
     func testParseNMSRejectsNaNValues() throws {
-        let array = try MLMultiArray(shape: [1, 7], dataType: .double)
+        let array = try zeroArray(shape: [1, 7])
         array[[0, 0] as [NSNumber]] = NSNumber(value: Double.nan) // cx = NaN
+        array[[0, 1] as [NSNumber]] = 0.5
+        array[[0, 2] as [NSNumber]] = 0.2
+        array[[0, 3] as [NSNumber]] = 0.2
         array[[0, 4] as [NSNumber]] = 0.9
         array[[0, 5] as [NSNumber]] = 0
         array[[0, 6] as [NSNumber]] = 1
@@ -185,7 +199,11 @@ final class AIPipelineTests: XCTestCase {
 
     @MainActor
     func testParseNMSRejectsInfinityConfidence() throws {
-        let array = try MLMultiArray(shape: [1, 7], dataType: .double)
+        let array = try zeroArray(shape: [1, 7])
+        array[[0, 0] as [NSNumber]] = 0.5
+        array[[0, 1] as [NSNumber]] = 0.5
+        array[[0, 2] as [NSNumber]] = 0.2
+        array[[0, 3] as [NSNumber]] = 0.2
         array[[0, 4] as [NSNumber]] = NSNumber(value: Double.infinity)
         array[[0, 5] as [NSNumber]] = 0
         array[[0, 6] as [NSNumber]] = 1
@@ -194,7 +212,7 @@ final class AIPipelineTests: XCTestCase {
 
     @MainActor
     func testParseNMSRejectsNegativeSize() throws {
-        let array = try MLMultiArray(shape: [1, 7], dataType: .double)
+        let array = try zeroArray(shape: [1, 7])
         array[[0, 0] as [NSNumber]] = 0.5
         array[[0, 1] as [NSNumber]] = 0.5
         array[[0, 2] as [NSNumber]] = -0.2 // 负宽
