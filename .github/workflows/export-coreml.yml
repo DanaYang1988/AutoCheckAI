@@ -18,8 +18,9 @@ jobs:
 
       - name: Install coremltools
         run: |
-          # coremltools 对 onnx 版本有上限约束（新 onnx 2.x 会导致模型类型识别失败）
-          pip install -q "onnx==1.16.2" coremltools
+          # coremltools 9.0 已移除 ONNX 前端，须用 8.2；
+          # onnx 1.16.2 与 8.2 兼容（1.17+ 移除 ModelProto 顶层导出）
+          pip install -q "onnx==1.16.2" "coremltools==8.2"
 
       - name: "Convert ONNX to Core ML (contract v2: ONNX End2End NMS)"
         run: |
