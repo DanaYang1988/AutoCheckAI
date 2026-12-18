@@ -60,10 +60,16 @@ jobs:
           EOF
           ls -la training-export/
 
+      - name: Compile mlmodelc
+        run: |
+          xcrun coremlcompiler compile training-export/best.mlpackage \
+            training-export/part-detector.mlmodelc
+          ls -la training-export/part-detector.mlmodelc
+
       - name: Collect artifacts
         run: |
           mkdir -p artifacts
-          cp -R training-export/best.mlpackage artifacts/part-detector.mlpackage
+          cp -R training-export/part-detector.mlmodelc artifacts/part-detector.mlmodelc
           cp training-export/labels.txt artifacts/part-detector-labels.txt
           ls -la artifacts/
 
