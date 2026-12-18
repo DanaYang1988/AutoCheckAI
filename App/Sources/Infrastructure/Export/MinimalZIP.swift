@@ -230,7 +230,7 @@ enum MinimalZIPReader {
                 if CRC32.checksum(entry.data) != entry.crc32 {
                     failures.append("CRC32 不匹配：\(expectation.name)")
                 }
-                if CollectionImageStore.sha256Hex(entry.data) != expectation.sha256Hex {
+                if SHA256Util.hex(entry.data) != expectation.sha256Hex {
                     failures.append("SHA-256 不匹配：\(expectation.name)")
                 }
             }
