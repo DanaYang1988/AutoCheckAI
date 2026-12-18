@@ -31,7 +31,11 @@ jobs:
               import coremltools.converters.onnx as ct_onnx
               print("coremltools onnx frontend import: OK")
           except Exception as e:
-              print("coremltools onnx frontend import FAIL:", repr(str(e))[:300])
+              print("coremltools onnx frontend import FAIL:", repr(str(e))[:200])
+          import coremltools.converters as ctc
+          print("converters modules:", [m for m in dir(ctc) if not m.startswith("_")])
+          import coremltools.converters._converters_entry as ce
+          print("supported sources:", getattr(ce, "_SUPPORTED_SOURCES", "unknown"))
           # onnx.load 会把含 NMS 的模型载为 onnx_ml_pb2.ModelProto，
           # coremltools 只认普通 onnx_pb2.ModelProto——按字节解析为普通 proto
           # （本模型仅用标准算子 NonMaxSuppression，无 ML 专属字段）
