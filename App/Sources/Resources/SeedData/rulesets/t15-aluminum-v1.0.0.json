@@ -1,0 +1,90 @@
+{
+  "version": "1.0.0",
+  "vehicleModelCode": "T15",
+  "expectations": [
+    {
+      "partID": "T15-8400020",
+      "requiredCount": 1,
+      "similarPartIDs": ["501003687AA"],
+      "requiresOrientationCheck": false,
+      "orientationToleranceDegrees": 15
+    },
+    {
+      "partID": "T15-5400110",
+      "requiredCount": 1,
+      "similarPartIDs": ["502001497AA"],
+      "requiresOrientationCheck": false,
+      "orientationToleranceDegrees": 15
+    },
+    {
+      "partID": "T15-5400P02AA",
+      "requiredCount": 1,
+      "similarPartIDs": ["T17-5400P02AA"],
+      "requiresOrientationCheck": false,
+      "orientationToleranceDegrees": 15
+    },
+    {
+      "partID": "T15-SIDE-BODY-UPR-LH",
+      "requiredCount": 1,
+      "similarPartIDs": [],
+      "requiresOrientationCheck": false,
+      "orientationToleranceDegrees": 15
+    },
+    {
+      "partID": "T15-RETRACTOR-PR-LH",
+      "requiredCount": 1,
+      "similarPartIDs": [],
+      "requiresOrientationCheck": false,
+      "orientationToleranceDegrees": 15
+    },
+    {
+      "partID": "T15-APILLAR-INR-LH",
+      "requiredCount": 1,
+      "similarPartIDs": [],
+      "requiresOrientationCheck": false,
+      "orientationToleranceDegrees": 15
+    },
+    {
+      "partID": "T15-BELT-ANCHOR-FR",
+      "requiredCount": 1,
+      "similarPartIDs": [],
+      "requiresOrientationCheck": false,
+      "orientationToleranceDegrees": 15
+    },
+    {
+      "partID": "T15-FENDER-UPR-LH",
+      "requiredCount": 1,
+      "similarPartIDs": [],
+      "requiresOrientationCheck": true,
+      "orientationToleranceDegrees": 15
+    },
+    {
+      "partID": "T15-SILL-LH",
+      "requiredCount": 1,
+      "similarPartIDs": [],
+      "requiresOrientationCheck": false,
+      "orientationToleranceDegrees": 15
+    },
+    {
+      "partID": "T15-WHEEL-OUT-RR-LH",
+      "requiredCount": 1,
+      "similarPartIDs": [],
+      "requiresOrientationCheck": false,
+      "orientationToleranceDegrees": 15
+    },
+    {
+      "partID": "T15-BODY-EXT-RR-LH",
+      "requiredCount": 1,
+      "similarPartIDs": [],
+      "requiresOrientationCheck": false,
+      "orientationToleranceDegrees": 15
+    },
+    {
+      "partID": "T15-FENDER-BRKT-LWR",
+      "requiredCount": 1,
+      "similarPartIDs": [],
+      "requiresOrientationCheck": true,
+      "orientationToleranceDegrees": 15
+    }
+  ]
+}

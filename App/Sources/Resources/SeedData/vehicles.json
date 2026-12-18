@@ -23,6 +23,30 @@
         { "partID": "T7-CONN", "nameEn": "Harness Connector", "nameZh": "线束连接器", "category": "harness", "symbol": "cable.connector" },
         { "partID": "T7-LATCH", "nameEn": "Hood Latch", "nameZh": "机盖锁扣", "category": "latch", "symbol": "lock.fill" }
       ]
+    },
+    {
+      "code": "T15",
+      "nameEn": "T15 Aluminum Body Parts",
+      "nameZh": "T15 车身铝型件",
+      "category": "body",
+      "isActive": true,
+      "parts": [
+        { "partID": "T15-8400020", "nameEn": "Right Front Rail Assembly", "nameZh": "右前纵梁总成", "category": "rail", "symbol": "square.grid.2x2" },
+        { "partID": "T15-5400110", "nameEn": "Rear Door Left Gutter Assembly", "nameZh": "后背门左流水槽总成", "category": "gutter", "symbol": "water.waves" },
+        { "partID": "T15-5400P02AA", "nameEn": "Right A-Pillar Lower Reinforcement", "nameZh": "右A柱下加强板总成", "category": "reinforcement", "symbol": "square.grid.3x3" },
+        { "partID": "T15-SIDE-BODY-UPR-LH", "nameEn": "Side Body Upper Inner Panel LH", "nameZh": "左衡边架内板总成", "category": "panel", "symbol": "rectangle.split.2x1" },
+        { "partID": "T15-RETRACTOR-PR-LH", "nameEn": "Retractor Mounting Plate LH", "nameZh": "左前卷收器安装板", "category": "bracket", "symbol": "square.and.arrow.up" },
+        { "partID": "T15-APILLAR-INR-LH", "nameEn": "A-Pillar Inner Panel LH", "nameZh": "左A柱内板总成", "category": "panel", "symbol": "rectangle" },
+        { "partID": "T15-BELT-ANCHOR-FR", "nameEn": "Seatbelt Anchor Plate FR", "nameZh": "前安全带滑铁上固定板总成", "category": "bracket", "symbol": "shield" },
+        { "partID": "T15-FENDER-UPR-LH", "nameEn": "Fender Upper Bracket LH", "nameZh": "左翼子板上安装支架总成", "category": "bracket", "symbol": "square.topthird.inset.filled" },
+        { "partID": "T15-SILL-LH", "nameEn": "Side Sill Inner Panel LH", "nameZh": "左门槛加强板总成", "category": "panel", "symbol": "rectangle.bottomthird.inset.filled" },
+        { "partID": "T15-WHEEL-OUT-RR-LH", "nameEn": "Rear Wheel House Outer Panel LH", "nameZh": "左后轮外板", "category": "panel", "symbol": "circle.circle" },
+        { "partID": "T15-BODY-EXT-RR-LH", "nameEn": "Body Side Rear Extension LH", "nameZh": "左解围外板后部连接板总成", "category": "panel", "symbol": "rectangle.split.3x1" },
+        { "partID": "T15-FENDER-BRKT-LWR", "nameEn": "Fender Lower Bracket", "nameZh": "翼子板下支架总成", "category": "bracket", "symbol": "square.bottomthird.inset.filled" },
+        { "partID": "501003687AA", "nameEn": "Right Front Rail Assembly (Similar)", "nameZh": "右前纵梁总成（相似件）", "category": "similar", "symbol": "exclamationmark.arrow.triangle.2.circlepath" },
+        { "partID": "502001497AA", "nameEn": "Rear Door Gutter with Bracket (Similar)", "nameZh": "后背门流水槽总成-带支架（相似件）", "category": "similar", "symbol": "exclamationmark.arrow.triangle.2.circlepath" },
+        { "partID": "T17-5400P02AA", "nameEn": "A-Pillar Lower Reinforcement T17 (Similar)", "nameZh": "右A柱下加强板总成-T17（相似件）", "category": "similar", "symbol": "exclamationmark.arrow.triangle.2.circlepath" }
+      ]
     }
   ]
 }

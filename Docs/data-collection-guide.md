@@ -25,27 +25,33 @@
 
 ## 2. 首批 100 张采集记录表（模板）
 
-**计划分布**：BJ7 白车身 4 种零件 × 3 个实物样本 × 5 个视角 × 2 种光照 ≈ 120 张，
-按现场条件裁剪至 **100 张**（每样本 5 视角为主，光照以室内 LED 为主、室外补充）。
+**采集对象：T15 车身铝型件**（协议零件，见 Docs/protocol-requirements.md 与
+SeedData/vehicles.json）。计划分布：**12 种零件 × 2 个实物样本 × 4 个视角 ≈ 96 张，
+另加相似件对补充 ≥4 张 → 共 100 张**；光照以室内 LED 为主、室外补充。
 
 | 序号 | 日期 | 批次ID | 零件 (part_id) | 样本编号 (physical_sample_id) | 视角 | 光照 | 质量 | 划分 |
 |---|---|---|---|---|---|---|---|---|
-| 001 | 12/20 | B-… | BJ7-HINGE-L | BJ7-HINGEL-001 | front | indoorLED | ☐合格 | train |
-| 002 | 12/20 | B-… | BJ7-HINGE-L | BJ7-HINGEL-001 | back | indoorLED | ☐合格 | train |
-| 003 | 12/20 | B-… | BJ7-HINGE-L | BJ7-HINGEL-001 | left | indoorLED | ☐合格 | train |
-| 004 | 12/20 | B-… | BJ7-HINGE-L | BJ7-HINGEL-001 | right | indoorLED | ☐合格 | train |
-| 005 | 12/20 | B-… | BJ7-HINGE-L | BJ7-HINGEL-001 | oblique | indoorLED | ☐合格 | train |
-| 006 | 12/20 | B-… | BJ7-HINGE-L | BJ7-HINGEL-002 | front | indoorLED | ☐合格 | train |
-| … | | | | （同零件 002/003 样本循环） | | | | |
-| 091 | 12/21 | B-… | BJ7-SENSOR | BJ7-SENSOR-003 | oblique | outdoorSun | ☐合格 | test |
+| 001 | | B-… | T15-8400020 | T15-RAIL-001 | front | indoorLED | ☐ | train |
+| 002 | | B-… | T15-8400020 | T15-RAIL-001 | back | indoorLED | ☐ | train |
+| 003 | | B-… | T15-8400020 | T15-RAIL-001 | left | indoorLED | ☐ | train |
+| 004 | | B-… | T15-8400020 | T15-RAIL-001 | oblique | indoorLED | ☐ | train |
+| 005 | | B-… | T15-8400020 | T15-RAIL-002 | front | indoorLED | ☐ | train |
+| … | | | | （同零件 002 样本循环 4 视角） | | | | |
+| 045 | | B-… | **501003687AA**（相似件） | T15-RAIL-S-001 | front/back | indoorLED | ☐ | train |
+| 046 | | B-… | 501003687AA | T15-RAIL-S-001 | left/oblique | indoorLED | ☐ | train |
+| … | | | | （其余 11 种零件 × 2 样本 × 4 视角，三对相似件各补 2 张） | | | | |
+| 097 | | B-… | T15-5400P02AA | T15-APILLAR-003 | oblique | outdoorSun | ☐ | test |
 | … | | | | | | | | |
-| 100 | 12/21 | B-… | BJ7-SENSOR-003 补充视角 | … | | | ☐合格 | test |
+| 100 | | B-… | T17-5400P02AA（相似件） | T15-APILLAR-S-001 | front | outdoorCloud | ☐ | test |
+
+**样本编号规则**（与第 1 节一致）：`{车型}-{零件简称}-{三位序号}`；相似件样本加 `-S` 后缀区分
+（如 `T15-RAIL-S-001`），保证采集/划分/检索全程可区分相似对。
 
 **操作流程（每张）**：
-1. 首页 → 数据采集 → 新建批次（名称如"BJ7-试点-第一批"）
-2. 进入批次 → 选零件 → 输入/点选样本编号 → 选视角 → 选光照
+1. 首页 → 数据采集 → 新建批次（名称如"T15-试点-第一批"，车型选 **T15**）
+2. 进入批次 → 选零件（12 种 + 3 相似件均在列表）→ 输入/点选样本编号 → 选视角 → 选光照
 3. 拍摄 → 观察即时质量横幅：不合格（模糊/过暗/过曝）**立即重拍**（不合格图默认不进正式集）
-4. 每样本拍完 5 视角再换下一个实物
+4. 每样本拍完 4 视角再换下一个实物；**相似件对必须成对采集且同一天拍摄**（光照一致性）
 
 ## 3. 数据集划分规范（防实物样本泄漏）
 
