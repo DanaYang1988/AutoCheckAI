@@ -28,21 +28,21 @@ jobs:
           import coremltools as ct
           import onnx
           print("coremltools:", ct.__version__, "onnx:", onnx.__version__)
-          try:
-              from onnx import ModelProto
-              print("onnx.ModelProto import: OK")
-          except ImportError as e:
-              print("onnx.ModelProto import FAIL:", e)
-          onnx_model = onnx.load("training-export/best.onnx")
-          print("model type:", type(onnx_model))
+          # onnx.load 会把含 NMS 的模型载为 onnx_ml_pb2.ModelProto，
+          # coremltools 只认普通 onnx_pb2.ModelProto——按字节解析为普通 proto
+          # （本模型仅用标准算子 NonMaxSuppression，无 ML 专属字段）
+          plain_proto = onnx.onnx_pb2.ModelProto() if hasattr(onnx, "onnx_pb2") else onnx.onnx_pb.ModelProto()
+          with open("training-export/best.onnx", "rb") as f:
+              plain_proto.ParseFromString(f.read())
+          print("parsed as:", type(plain_proto).__name__, "nodes:", len(plain_proto.graph.node))
           model = ct.convert(
-              onnx_model,
+              plain_proto,
               source="auto",
               minimum_deployment_target=ct.target.iOS17,
               compute_units=ct.ComputeUnit.ALL,
           )
           model.save("training-export/best.mlpackage")
-          print("Core ML 转换完成，输出:", model.get_spec().description.output)
+          print("Core ML 转换完成，输出:", [(o.name,) for o in model.get_spec().description.output])
           EOF
           ls -la training-export/
 
