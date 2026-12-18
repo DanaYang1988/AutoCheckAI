@@ -1,12 +1,14 @@
 import Foundation
-import Testing
+import XCTest
 import SwiftData
 @testable import AutoCheckAI
 
-/// App 层冒烟测试（macOS CI 上运行）：SwiftData 内存容器的基本读写。
-@MainActor
-struct SwiftDataSmokeTests {
-    @Test func inMemoryContainerInsertAndFetch() throws {
+/// App 层冒烟测试：SwiftData 内存容器的基本读写。
+/// 注意：用 XCTest 而非 Swift Testing——后者在 Intel macOS runner 的模拟器上
+/// 出现 runner bootstrap 崩溃（SIGILL），XCTest 的模拟器运行机制成熟稳定。
+final class SwiftDataSmokeTests: XCTestCase {
+    @MainActor
+    func testInMemoryContainerInsertAndFetch() throws {
         let schema = Schema([VehicleModelEntity.self, PartEntity.self])
         let config = ModelConfiguration(isStoredInMemoryOnly: true)
         let container = try ModelContainer(for: schema, configurations: [config])
@@ -16,11 +18,12 @@ struct SwiftDataSmokeTests {
         try context.save()
 
         let fetched = try context.fetch(FetchDescriptor<VehicleModelEntity>())
-        #expect(fetched.count == 1)
-        #expect(fetched.first?.code == "T1")
+        XCTAssertEqual(fetched.count, 1)
+        XCTAssertEqual(fetched.first?.code, "T1")
     }
 
-    @Test func manyToManyRelationshipLinksBothSides() throws {
+    @MainActor
+    func testManyToManyRelationshipLinksBothSides() throws {
         let schema = Schema([VehicleModelEntity.self, PartEntity.self])
         let config = ModelConfiguration(isStoredInMemoryOnly: true)
         let container = try ModelContainer(for: schema, configurations: [config])
@@ -35,11 +38,12 @@ struct SwiftDataSmokeTests {
         try context.save()
 
         let fetchedVehicle = try context.fetch(FetchDescriptor<VehicleModelEntity>()).first
-        #expect(fetchedVehicle?.parts.count == 1)
-        #expect(fetchedVehicle?.parts.first?.partIDRaw == "BJ7-HINGE-L")
+        XCTAssertEqual(fetchedVehicle?.parts.count, 1)
+        XCTAssertEqual(fetchedVehicle?.parts.first?.partIDRaw, "BJ7-HINGE-L")
     }
 
-    @Test func recordEntityStoresRawValues() throws {
+    @MainActor
+    func testRecordEntityStoresRawValues() throws {
         let schema = Schema([InspectionRecordEntity.self])
         let config = ModelConfiguration(isStoredInMemoryOnly: true)
         let container = try ModelContainer(for: schema, configurations: [config])
@@ -59,8 +63,8 @@ struct SwiftDataSmokeTests {
         try context.save()
 
         let fetched = try context.fetch(FetchDescriptor<InspectionRecordEntity>())
-        #expect(fetched.count == 1)
-        #expect(fetched.first?.isDemo == true)
-        #expect(fetched.first?.verdictRaw == "ng")
+        XCTAssertEqual(fetched.count, 1)
+        XCTAssertEqual(fetched.first?.isDemo, true)
+        XCTAssertEqual(fetched.first?.verdictRaw, "ng")
     }
 }

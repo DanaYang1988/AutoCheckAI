@@ -1,5 +1,5 @@
 import Foundation
-import Testing
+import XCTest
 import UIKit
 import AutoCheckCore
 @testable import AutoCheckAI
@@ -11,9 +11,9 @@ import AutoCheckCore
 /// vImage Planar8 卷积输出饱和钳制且包含边界填充，平坦图的拉普拉斯方差不为 0
 /// （边界伪值贡献），因此对照测试只验证"阶"：平坦图两者都小、棋盘图两者都大，
 /// 亮度均值与截断占比（不涉及卷积）应精确一致。
-@MainActor
-struct VImageCrossCheckTests {
-    /// 构造 64x64 合成灰度图（平坦或棋盘）与同像素的 GrayImageBuffer
+/// 用 XCTest（Swift Testing 在 Intel runner 模拟器上有 bootstrap 崩溃，见 SwiftDataSmokeTests）。
+final class VImageCrossCheckTests: XCTestCase {
+    /// 构造 64x64 合成灰度缓冲（平坦或棋盘）
     private func syntheticBuffer(width: Int = 64, height: Int = 64, checker: Bool, fill: UInt8 = 128) -> GrayImageBuffer {
         var data = [UInt8](repeating: fill, count: width * height)
         if checker {
@@ -26,33 +26,37 @@ struct VImageCrossCheckTests {
         return GrayImageBuffer(width: width, height: height, data: data)
     }
 
-    @Test func flatImageVarianceIsSmallInBothImplementations() {
+    @MainActor
+    func testFlatImageVarianceIsSmallInBothImplementations() {
         let buffer = syntheticBuffer(checker: false)
         let vImage = VImageQualityMetrics().computeMetrics(pixels: buffer, in: nil)
         let naive = NaiveImageMetrics().computeMetrics(pixels: buffer, in: nil)
-        #expect(naive.laplacianVariance == 0)
+        XCTAssertEqual(naive.laplacianVariance, 0)
         // vImage 有边界伪值，但远小于清晰图（棋盘图 > 100_000）
-        #expect(vImage.laplacianVariance < 5_000)
+        XCTAssertLessThan(vImage.laplacianVariance, 5_000)
     }
 
-    @Test func checkerboardVarianceIsLargeInBothImplementations() {
+    @MainActor
+    func testCheckerboardVarianceIsLargeInBothImplementations() {
         let buffer = syntheticBuffer(checker: true)
         let vImage = VImageQualityMetrics().computeMetrics(pixels: buffer, in: nil)
         let naive = NaiveImageMetrics().computeMetrics(pixels: buffer, in: nil)
-        #expect(naive.laplacianVariance > 10_000)
-        #expect(vImage.laplacianVariance > 100_000)
+        XCTAssertGreaterThan(naive.laplacianVariance, 10_000)
+        XCTAssertGreaterThan(vImage.laplacianVariance, 100_000)
     }
 
-    @Test func brightnessAndClippedRatioMatchExactly() {
+    @MainActor
+    func testBrightnessAndClippedRatioMatchExactly() {
         let buffer = syntheticBuffer(checker: false, fill: 200)
         let vImage = VImageQualityMetrics().computeMetrics(pixels: buffer, in: nil)
         let naive = NaiveImageMetrics().computeMetrics(pixels: buffer, in: nil)
-        #expect(abs(vImage.meanBrightness - naive.meanBrightness) < 1e-9)
-        #expect(vImage.clippedPixelRatio == naive.clippedPixelRatio)
-        #expect(vImage.meanBrightness == 200)
+        XCTAssertEqual(vImage.meanBrightness, naive.meanBrightness, accuracy: 1e-9)
+        XCTAssertEqual(vImage.clippedPixelRatio, naive.clippedPixelRatio)
+        XCTAssertEqual(vImage.meanBrightness, 200)
     }
 
-    @Test func roiMappingMatchesNaiveImplementation() {
+    @MainActor
+    func testRoiMappingMatchesNaiveImplementation() {
         // 左半平坦、右半棋盘，ROI 取右半：两者方差都应显著
         var data = [UInt8](repeating: 128, count: 64 * 64)
         for y in 0..<64 {
@@ -64,7 +68,7 @@ struct VImageCrossCheckTests {
         let roi = BoundingBox(x: 0.5, y: 0, width: 0.5, height: 1)
         let vImage = VImageQualityMetrics().computeMetrics(pixels: buffer, in: roi)
         let naive = NaiveImageMetrics().computeMetrics(pixels: buffer, in: roi)
-        #expect(naive.laplacianVariance > 10_000)
-        #expect(vImage.laplacianVariance > 100_000)
+        XCTAssertGreaterThan(naive.laplacianVariance, 10_000)
+        XCTAssertGreaterThan(vImage.laplacianVariance, 100_000)
     }
 }
