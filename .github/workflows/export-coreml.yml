@@ -47,7 +47,7 @@ jobs:
           model = ct.convert(
               plain_proto,
               source="auto",
-              minimum_deployment_target=ct.target.iOS17,
+              minimum_deployment_target=ct.target.iOS16,
               compute_units=ct.ComputeUnit.ALL,
           )
           model.save("training-export/best.mlpackage")
