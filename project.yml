@@ -55,6 +55,10 @@ targets:
     settings:
       base:
         GENERATE_INFOPLIST_FILE: YES
+        # XCTestCase 基类 init 为 nonisolated，全局默认 MainActor 隔离会导致
+        # 测试类合成 init 的隔离冲突；测试目标单独关掉默认隔离，
+        # 具体测试方法用 @MainActor 标注（XCTest 原生支持）
+        SWIFT_DEFAULT_ACTOR_ISOLATION: nonisolated
 
 schemes:
   AutoCheckAI:
