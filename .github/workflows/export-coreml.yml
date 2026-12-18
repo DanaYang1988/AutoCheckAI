@@ -27,16 +27,30 @@ jobs:
           import numpy as np
           import coremltools as ct
           from coremltools.converters.mil.frontend.torch import ops as torch_ops
+          from coremltools.converters.mil.mil import Builder as mb
 
-          # 猴子补丁：_cast 折叠常量分支中 x.val 可能为长度 1 的 ndarray，
-          # dtype(x.val) 触发 "only 0-dimensional arrays can be converted" 缺陷
-          _orig_cast = torch_ops._cast
+          # 猴子补丁：整体替换 _cast——原实现折叠常量分支直接 dtype(x.val)，
+          # 当 x.val 是长度 1 的 ndarray 时触发 "only 0-dimensional arrays" 缺陷。
+          # 修复：先 reshape 成 0 维再转换。
           def _patched_cast(context, node, dtype, dtype_name):
               inputs = torch_ops._get_inputs(context, node, expected=1)
               x = inputs[0]
-              if x.can_be_folded_to_const() and hasattr(x, "val") and isinstance(x.val, np.ndarray) and x.val.size == 1:
-                  x.val = x.val.item()
-              return _orig_cast(context, node, dtype, dtype_name)
+              if not (len(x.shape) == 0 or all(d == 1 for d in x.shape)):
+                  raise ValueError("input to cast must be either a scalar or a length 1 tensor")
+              if x.can_be_folded_to_const():
+                  val = x.val
+                  if isinstance(val, np.ndarray) and val.ndim > 0:
+                      val = val.reshape(())
+                  if not isinstance(val, dtype):
+                      res = mb.const(val=dtype(val), name=node.name)
+                  else:
+                      res = x
+              elif len(x.shape) > 0:
+                  squeezed = mb.squeeze(x=x, name=node.name + "_item")
+                  res = mb.cast(x=squeezed, dtype=dtype_name, name=node.name)
+              else:
+                  res = mb.cast(x=x, dtype=dtype_name, name=node.name)
+              context.add(res, node.name)
           torch_ops._cast = _patched_cast
 
           from ultralytics import YOLO
