@@ -149,10 +149,15 @@ enum DatasetExporter {
             try MinimalZIPWriter.archive(entries: zipEntries).write(to: zipURL)
             createdPaths.append(zipURL)
 
-            // 6) 重读 ZIP 逐文件复核（CRC32/大小/SHA-256）——不通过即拒绝标记成功
-            let expected = entries.map {
+            // 6) 重读 ZIP 逐文件复核（CRC32/大小/SHA-256）——覆盖 ZIP 内**全部**条目
+            // （图片 + metadata.csv + manifest.json），不通过即拒绝标记成功
+            var expected: [(name: String, sha256Hex: String, size: Int)] = entries.map {
                 (name: $0.relativePath, sha256Hex: $0.sha256Hex, size: $0.fileSizeBytes)
             }
+            let csvData = try Data(contentsOf: csvURL)
+            expected.append((name: "metadata.csv", sha256Hex: SHA256Util.hex(csvData), size: csvData.count))
+            let manifestData = try DatasetManifest.encode(manifest)
+            expected.append((name: "manifest.json", sha256Hex: SHA256Util.hex(manifestData), size: manifestData.count))
             let failures = MinimalZIPReader.verify(try Data(contentsOf: zipURL), against: expected)
             guard failures.isEmpty else {
                 throw ExportError.integrityFailed(failures)
