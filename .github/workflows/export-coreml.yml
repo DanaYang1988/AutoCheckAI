@@ -18,8 +18,8 @@ jobs:
 
       - name: Install ultralytics
         run: |
-          # coremltools 9.0 的 torch 转换器有 0-dim cast 缺陷，固定 8.x 稳定版
-          pip install -q "numpy<2.3.5" "coremltools<9"
+          # 已知稳定组合：torch 2.5.1 + coremltools 8.2 + numpy 2.3.x
+          pip install -q "numpy<2.3.5" "coremltools<9" "torch==2.5.1"
           pip install -q ultralytics
 
       - name: "Export Core ML (contract: nms built-in, 640, int8)"
