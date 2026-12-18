@@ -55,10 +55,10 @@ struct VImageQualityMetrics: ImageMetricProvider {
                 )
                 var kernel = Self.laplacianKernel
                 kernel.withUnsafeMutableBufferPointer { kernelPtr in
-                    // 注意：Xcode 26 SDK 的 vImageConvolve_Planar8 签名在 tempBuffer 之后
-                    // 新增了 srcOffsetToROI_X/Y 两个参数，flags 移到末尾；
-                    // 旧 SDK（Xcode 16/15）无这两个参数且 flags 在第 4 位。
-                    // 本仓库 CI 固定 Xcode 26+，按新签名调用。
+                    // Xcode 26 SDK：vImageConvolve_Planar8 在 tempBuffer 后新增
+                    // srcOffsetToROI_X/Y，flags 移到末尾；
+                    // Xcode 16 及更早 SDK：无这两个参数，flags 在第 4 位。
+                    #if swift(>=6.2)
                     let sizeQuery = vImageConvolve_Planar8(
                         &srcBuffer, &destBuffer, nil, 0, 0,
                         kernelPtr.baseAddress, 3, 3, 1, 0,
@@ -71,6 +71,20 @@ struct VImageQualityMetrics: ImageMetricProvider {
                         kernelPtr.baseAddress, 3, 3, 1, 0,
                         vImage_Flags(kvImageBackgroundColorFill)
                     )
+                    #else
+                    let sizeQuery = vImageConvolve_Planar8(
+                        &srcBuffer, &destBuffer, nil,
+                        vImage_Flags(kvImageGetTempBufferSize),
+                        kernelPtr.baseAddress, 3, 3, 1, 0
+                    )
+                    let tempBuffer = malloc(max(Int(sizeQuery), 1024))
+                    defer { free(tempBuffer) }
+                    vImageConvolve_Planar8(
+                        &srcBuffer, &destBuffer, tempBuffer,
+                        vImage_Flags(kvImageBackgroundColorFill),
+                        kernelPtr.baseAddress, 3, 3, 1, 0
+                    )
+                    #endif
                 }
             }
         }

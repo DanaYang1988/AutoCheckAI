@@ -9,9 +9,12 @@ on:
 
 jobs:
   build-and-test:
-    # Xcode 26+（Swift 6.2）才支持 SWIFT_DEFAULT_ACTOR_ISOLATION。
-    # 用 Intel 池：arm64（macos-26）容量紧张，任务常被 "not acquired by Runner" 丢弃
-    runs-on: macos-26-intel
+    # macos-15（Xcode 16.4 + iOS 18.x 运行时）：macos-26-intel 的 iOS 26.5 模拟器
+    # 在 Intel 上运行 SwiftData 时出现原生 SIGILL（CoreData 沙箱层崩溃，Swift 异常无法捕获），
+    # 且该镜像只有 iOS 26.x 运行时。iOS 18 运行时 + Intel 是经多年验证的稳定组合。
+    # 注意：Xcode 16 不支持 SWIFT_DEFAULT_ACTOR_ISOLATION——已用显式 @MainActor 注解兜底；
+    # vImageConvolve_Planar8 签名在 Xcode 16/26 SDK 不同，代码内 #if swift(>=6.2) 分支。
+    runs-on: macos-15
     steps:
       - uses: actions/checkout@v4
 
