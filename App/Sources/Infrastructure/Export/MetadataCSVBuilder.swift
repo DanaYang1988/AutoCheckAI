@@ -118,51 +118,56 @@ enum MetadataCSVBuilder {
     }
 
     /// 解析 CSV 为行（最小 RFC4180 状态机，正确处理引号内逗号/换行）。
-    /// 用于"CSV 行数与图片数量一致"校验与测试。
+    /// 注意：必须先整体解码为 UTF-8 字符串再做**字符级**状态机——
+    /// 按字节解析会把多字节中文拆碎。
     static func parseRows(from data: Data) -> [[String]] {
-        // 跳过 BOM
         var bytes = [UInt8](data)
         if bytes.count >= 3, bytes[0] == 0xEF, bytes[1] == 0xBB, bytes[2] == 0xBF {
             bytes.removeFirst(3)
         }
+        guard let text = String(bytes: bytes, encoding: .utf8) else { return [] }
+        let characters = Array(text)
+
         var rows: [[String]] = []
         var row: [String] = []
         var field = ""
         var inQuotes = false
         var index = 0
-        while index < bytes.count {
-            let byte = bytes[index]
+        while index < characters.count {
+            let char = characters[index]
             if inQuotes {
-                if byte == 0x22 { // "
-                    if index + 1 < bytes.count, bytes[index + 1] == 0x22 {
+                if char == "\"" {
+                    if index + 1 < characters.count, characters[index + 1] == "\"" {
                         field.append("\"")
                         index += 1
                     } else {
                         inQuotes = false
                     }
                 } else {
-                    field.append(Character(UnicodeScalar(byte)))
+                    field.append(char)
                 }
             } else {
-                switch byte {
-                case 0x22: // "
+                switch char {
+                case "\"":
                     inQuotes = true
-                case 0x2C: // ,
+                case ",":
                     row.append(field)
                     field = ""
-                case 0x0D: // \r：行尾（RFC4180 CRLF），先收行再吞掉后续 \n
+                case "\r":
                     row.append(field)
                     rows.append(row)
                     row = []
                     field = ""
-                    index += 1 // 跳过 \n
-                case 0x0A: // \n
+                    if index + 1 < characters.count, characters[index + 1] == "\n" {
+                        index += 1
+                    }
+                case "\n":
                     row.append(field)
                     rows.append(row)
                     row = []
                     field = ""
                 default:
-                    field.append(Character(UnicodeScalar(byte)))
+                    field.append(char)
                 }
             }
             index += 1
