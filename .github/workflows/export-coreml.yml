@@ -1,0 +1,45 @@
+# 训练产物 → Core ML 契约导出（macOS runner，Windows 本地无法导出）。
+# 前置：训练机把 best.pt 提交到仓库 training-export/ 后手动触发本工作流。
+name: Export CoreML (manual)
+
+on:
+  workflow_dispatch:
+
+jobs:
+  export:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install ultralytics
+        run: pip install -q ultralytics
+
+      - name: Export Core ML (contract: nms built-in, 640, int8)
+        run: |
+          python - << 'EOF'
+          from ultralytics import YOLO
+          model = YOLO("training-export/best.pt")
+          model.export(format="coreml", nms=True, imgsz=640, int8=True)
+          EOF
+          ls -la training-export/
+
+      - name: Collect artifacts
+        run: |
+          mkdir -p artifacts
+          cp training-export/best.mlpackage artifacts/ 2>/dev/null || true
+          cp -R training-export/best.mlpackage artifacts/part-detector.mlpackage 2>/dev/null || true
+          cp training-export/best.mlmodel artifacts/part-detector.mlmodel 2>/dev/null || true
+          cp training-export/labels.txt artifacts/part-detector-labels.txt
+          ls -la artifacts/
+
+      - name: Upload Core ML artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: part-detector-coreml
+          path: artifacts/
+          retention-days: 30
