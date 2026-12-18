@@ -75,6 +75,8 @@ final class CaptureImageEntity {
     var sha256Hex: String
     /// 数据来源标识（Demo 隔离：正式数据集只接受 device）
     var sourceRaw: String
+    /// 相册导入来源的用户确认真实性标志（来源记录保留 imported，确认位单独留痕）
+    var sourceConfirmed: Bool
     /// 是否重复图片（同批次内相同哈希的首张为 false）
     var isDuplicate: Bool
     /// 重复于哪张图片（imageID）
@@ -99,6 +101,7 @@ final class CaptureImageEntity {
         sharpnessScore: Double,
         sha256Hex: String,
         sourceRaw: String,
+        sourceConfirmed: Bool = false,
         isDuplicate: Bool = false,
         duplicateOfImageID: String? = nil,
         isExportable: Bool,
@@ -117,6 +120,7 @@ final class CaptureImageEntity {
         self.sharpnessScore = sharpnessScore
         self.sha256Hex = sha256Hex
         self.sourceRaw = sourceRaw
+        self.sourceConfirmed = sourceConfirmed
         self.isDuplicate = isDuplicate
         self.duplicateOfImageID = duplicateOfImageID
         self.isExportable = isExportable

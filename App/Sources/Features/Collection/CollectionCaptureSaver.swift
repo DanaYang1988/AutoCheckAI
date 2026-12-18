@@ -67,6 +67,7 @@ enum CollectionCaptureSaver {
             sharpnessScore: input.sharpnessScore,
             sha256Hex: sha256Hex,
             sourceRaw: source.rawValue,
+            sourceConfirmed: input.sourceConfirmed,
             isDuplicate: isDuplicate,
             duplicateOfImageID: duplicateOfImageID,
             isExportable: CollectionQualityMapper.isExportable(

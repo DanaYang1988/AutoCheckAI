@@ -9,6 +9,7 @@ struct CollectionHomeView: View {
     @Query(sort: \VehicleModelEntity.code) private var vehicles: [VehicleModelEntity]
 
     @State private var showCreateSheet = false
+    @State private var showExportSheet = false
     @State private var newBatchName = ""
     @State private var newBatchVehicle = "BJ7"
 
@@ -49,11 +50,21 @@ struct CollectionHomeView: View {
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
                 Button {
+                    showExportSheet = true
+                } label: {
+                    Image(systemName: "square.and.arrow.up")
+                }
+            }
+            ToolbarItem(placement: .topBarTrailing) {
+                Button {
                     showCreateSheet = true
                 } label: {
                     Image(systemName: "plus")
                 }
             }
+        }
+        .sheet(isPresented: $showExportSheet) {
+            ExportView()
         }
         .navigationDestination(for: CaptureBatchEntity.self) { batch in
             BatchCaptureView(batch: batch)

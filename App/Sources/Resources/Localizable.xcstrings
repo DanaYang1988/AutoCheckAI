@@ -1146,6 +1146,84 @@
         "en" : { "stringUnit" : { "state" : "translated", "value" : "Cancel" } },
         "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "取消" } }
       }
+    },
+    "collection.export.title" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Export Dataset" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "数据集导出" } }
+      }
+    },
+    "collection.export.scope" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Scope" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "导出范围" } }
+      }
+    },
+    "collection.export.mode" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Dataset Type" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "数据集类型" } }
+      }
+    },
+    "collection.export.mode.training" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Training" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "正式训练" } }
+      }
+    },
+    "collection.export.mode.qualityAnalysis" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Quality Analysis" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "质量分析" } }
+      }
+    },
+    "collection.export.mode.full" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Full" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "全量" } }
+      }
+    },
+    "collection.export.mode.training.hint" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Only quality-passed, source-compliant, non-duplicate images." } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "仅包含质量达标、来源合规、非重复的图片。" } }
+      }
+    },
+    "collection.export.mode.qualityAnalysis.hint" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Only quality-failed images, for quality analysis." } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "仅包含质量不合格图片，用于质量分析。" } }
+      }
+    },
+    "collection.export.mode.full.hint" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "All trusted-source images (non-training use)." } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "全部可信来源图片（非训练用途）。" } }
+      }
+    },
+    "collection.export.run" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Export" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "开始导出" } }
+      }
+    },
+    "collection.export.noImages" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "No matching images for this scope" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "该范围内没有符合条件的图片" } }
+      }
+    },
+    "collection.export.originalMissing" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Original image missing: %@ — export aborted, originals untouched" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "原始图片缺失：%@ ——导出已中止，原始数据未受影响" } }
+      }
+    },
+    "collection.export.integrityFailed" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Integrity check failed (%lld item(s)) — originals untouched" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "导出完整性校验失败（%lld 项）——原始数据未受影响" } }
+      }
     }
   },
   "version" : "1.0"
