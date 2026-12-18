@@ -17,7 +17,9 @@ jobs:
           python-version: "3.11"
 
       - name: Install ultralytics
-        run: pip install -q ultralytics
+        run: |
+          pip install -q "numpy<2.3.5"
+          pip install -q ultralytics
 
       - name: "Export Core ML (contract: nms built-in, 640, int8)"
         run: |
