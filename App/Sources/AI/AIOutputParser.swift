@@ -98,7 +98,6 @@ enum AIOutputParser {
         }
         return vector.map { $0 / norm }
     }
-}
 
     /// 标签覆盖校验：模型自带标签必须覆盖规则集全部零件（否则模型与规则集版本不匹配，
     /// 检测结果无法被规则引擎解释）。unknown 类建议存在但不强制。
