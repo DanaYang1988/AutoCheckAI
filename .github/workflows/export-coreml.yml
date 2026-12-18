@@ -17,7 +17,9 @@ jobs:
           python-version: "3.11"
 
       - name: Install coremltools
-        run: pip install -q coremltools onnx
+        run: |
+          # coremltools 对 onnx 版本有上限约束（新 onnx 2.x 会导致模型类型识别失败）
+          pip install -q "onnx==1.16.2" coremltools
 
       - name: "Convert ONNX to Core ML (contract v2: ONNX End2End NMS)"
         run: |
