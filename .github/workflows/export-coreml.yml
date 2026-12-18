@@ -18,8 +18,9 @@ jobs:
 
       - name: Install ultralytics
         run: |
-          # 已知稳定组合：torch 2.5.1 + coremltools 8.2 + numpy 2.3.x
-          pip install -q "numpy<2.3.5" "coremltools<9" "torch==2.5.1"
+          # torch 2.5.1 + 最新 coremltools（torch 前端 0-dim 修复在 9.x 新版本）
+          pip install -q "numpy<2.3.5" "torch==2.5.1"
+          pip install -q -U coremltools
           pip install -q ultralytics
 
       - name: "Export Core ML (contract: nms built-in, 640, int8)"
