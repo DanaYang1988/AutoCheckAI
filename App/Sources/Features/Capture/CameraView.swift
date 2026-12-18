@@ -54,7 +54,7 @@ final class CameraViewController: UIViewController {
 
     override func viewWillAppear(_ animated: Bool) {
         super.viewWillAppear(animated)
-        if isStarted == false, service.authorizationStatus == .authorized {
+        if isStarted == false, CameraService.authorizationStatus == .authorized {
             service.start()
             isStarted = true
         }
