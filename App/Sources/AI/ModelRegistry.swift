@@ -22,6 +22,20 @@ enum AIModelCatalog {
     static let allModelNames = [detectorName, classifierName, embeddingName, segmenterName, holeDetectorName]
 }
 
+/// 模型登记快照（Sendable DTO）：@Model 实体非 Sendable，
+/// 跨任务/跨隔离域传递前先映射为快照，避免 Swift 6 数据竞争诊断。
+struct AIModelRegistration: Sendable {
+    var name: String
+    var version: String
+    var installedAt: Date?
+
+    init(name: String, version: String, installedAt: Date?) {
+        self.name = name
+        self.version = version
+        self.installedAt = installedAt
+    }
+}
+
 /// 已加载模型包：模型 + 版本号（版本号随记录留痕）+ 模型自带标签表（可选）。
 /// MLModel 在旧 SDK 未声明 Sendable（Xcode 16），包只读使用，@unchecked 声明。
 struct AIModelBundle: @unchecked Sendable {
@@ -45,7 +59,8 @@ final class ModelRegistry: @unchecked Sendable {
     private init() {}
 
     /// 加载指定目录模型（含标签文件与版本完整性检查）。
-    func load(named name: String, entities: [MLModelInfoEntity]) throws -> AIModelBundle {
+    /// 入参为登记快照（Sendable），调用方负责从 @Model 实体映射。
+    func load(named name: String, entities: [AIModelRegistration]) throws -> AIModelBundle {
         guard let entity = entities.first(where: { $0.name == name }) else {
             throw AIInferenceError.modelNotInstalled(modelName: name)
         }

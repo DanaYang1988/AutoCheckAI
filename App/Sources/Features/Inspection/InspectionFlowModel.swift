@@ -78,7 +78,11 @@ final class InspectionFlowModel {
     /// 真实识别链路：检测 →（可选）细分类 → 适配 → DetectionBatch（交规则引擎）。
     /// 模型缺失/加载失败/输出异常均抛 AIInferenceError，由调用方映射为双语文案。
     private func runRealInference(image: UIImage, ruleSet: AssemblyRuleSet, context: ModelContext) async throws -> DetectionBatch {
-        let entities = try context.fetch(FetchDescriptor<MLModelInfoEntity>())
+        let fetched = try context.fetch(FetchDescriptor<MLModelInfoEntity>())
+        // @Model 实体非 Sendable：映射为登记快照（Sendable）后再进入异步链路
+        let entities = fetched.map {
+            AIModelRegistration(name: $0.name, version: $0.version, installedAt: $0.installedAt)
+        }
         let registry = ModelRegistry.shared
 
         // 预处理（像素缓冲创建）单独计时，填入结果供自检/性能监控

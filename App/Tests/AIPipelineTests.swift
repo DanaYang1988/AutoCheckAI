@@ -151,7 +151,7 @@ final class AIPipelineTests: XCTestCase {
     @MainActor
     func testRegistryEntityWithoutBundleFileThrowsLoadFailed() {
         // 登记存在（installedAt 非空）但 Bundle 无模型文件 → 加载失败明确提示
-        let entity = MLModelInfoEntity(name: AIModelCatalog.detectorName, version: "1.0.0", installedAt: Date())
+        let entity = AIModelRegistration(name: AIModelCatalog.detectorName, version: "1.0.0", installedAt: Date())
         XCTAssertThrowsError(try ModelRegistry.shared.load(named: AIModelCatalog.detectorName, entities: [entity])) { error in
             guard case AIInferenceError.modelLoadFailed(let name, _) = error else {
                 return XCTFail("应为 modelLoadFailed，实际 \(error)")

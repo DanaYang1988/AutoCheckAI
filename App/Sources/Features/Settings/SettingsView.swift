@@ -31,9 +31,13 @@ struct SettingsView: View {
                         ModelRow(model: model)
                     }
                     Button("ai.selfTest") {
+                        // @Model 实体非 Sendable：先映射为登记快照再跨任务传递
+                        let registrations = models.map {
+                            AIModelRegistration(name: $0.name, version: $0.version, installedAt: $0.installedAt)
+                        }
                         Task {
                             selfTestReport = await AIInferenceSelfTest.run(
-                                entities: models,
+                                entities: registrations,
                                 testImage: AIInferenceSelfTest.loadTestImage()
                             )
                         }

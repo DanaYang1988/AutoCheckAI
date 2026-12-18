@@ -26,7 +26,7 @@ enum AIInferenceSelfTest {
     ///   - testImage: 测试图片像素缓冲（nil = 未配置测试图片）
     ///   - classNames: 类别表（可选，检测需要）
     static func run(
-        entities: [MLModelInfoEntity],
+        entities: [AIModelRegistration],
         testImage: CVPixelBuffer?,
         classNames: [String] = []
     ) async -> AISelfTestReport {
