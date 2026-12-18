@@ -27,7 +27,7 @@ jobs:
           onnx_model = onnx.load("training-export/best.onnx")
           model = ct.convert(
               onnx_model,
-              source="onnx",
+              source="auto",
               minimum_deployment_target=ct.target.iOS17,
               compute_units=ct.ComputeUnit.ALL,
           )
