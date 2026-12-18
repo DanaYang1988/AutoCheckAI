@@ -33,6 +33,8 @@ jobs:
             CODE_SIGNING_ALLOWED=NO build
 
       - name: Run app tests
+        id: tests
+        continue-on-error: true
         run: |
           SIM_NAME=$(xcrun simctl list devices available | awk -F'[()]' '/iPhone/ {gsub(/^ +| +$/, "", $1); print $1; exit}')
           echo "Using simulator: $SIM_NAME"
@@ -41,3 +43,15 @@ jobs:
             -destination "platform=iOS Simulator,name=$SIM_NAME" \
             -derivedDataPath build \
             CODE_SIGNING_ALLOWED=NO test
+
+      - name: Dump crash reports
+        if: steps.tests.outcome != 'success'
+        run: |
+          echo "===== 模拟器崩溃报告（诊断宿主启动崩溃）====="
+          ls -la ~/Library/Logs/DiagnosticReports/ 2>/dev/null || true
+          for f in ~/Library/Logs/DiagnosticReports/AutoCheckAI*.ips; do
+            echo "===== $f ====="
+            head -100 "$f" 2>/dev/null || true
+          done
+          echo "===== App 打点输出（xcodebuild 日志中的 [AutoCheckAI] 行）====="
+          exit 1

@@ -34,10 +34,13 @@ struct AutoCheckAIApp: App {
                 .task {
                     // 存储模式上报（UI 在降级模式下显示持久化警告横幅）
                     appState.isPersistentStoreAvailable = persistentStoreIsAvailable
+                    print("[AutoCheckAI] App 启动完成，持久存储=\(persistentStoreIsAvailable)")
                     // 种子数据导入（幂等；内存降级模式下照常工作）
                     do {
                         try SeedDataImporter.importIfNeeded(context: modelContainer.mainContext)
+                        print("[AutoCheckAI] 种子数据导入完成")
                     } catch {
+                        print("[AutoCheckAI] 种子数据导入失败：\(error)")
                         assertionFailure("种子数据导入失败：\(error)")
                     }
                 }

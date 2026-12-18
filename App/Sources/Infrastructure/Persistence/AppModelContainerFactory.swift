@@ -39,6 +39,8 @@ enum AppModelContainerFactory {
     ///   测试可传入不可写路径（如根目录）模拟磁盘失败，验证降级路径。
     static func make(diskURL: URL? = nil) -> Result {
         do {
+            // print 打点：CI 的 xcodebuild 日志能捕获模拟器 stdout（os.Logger 进统一日志不可见）
+            print("[AutoCheckAI] 初始化 SwiftData 磁盘容器…")
             let container: ModelContainer
             if let diskURL {
                 container = try ModelContainer(
@@ -48,15 +50,18 @@ enum AppModelContainerFactory {
             } else {
                 container = try ModelContainer(for: schema)
             }
+            print("[AutoCheckAI] SwiftData 磁盘存储就绪（记录持久保存）")
             Logger.app.info("SwiftData 磁盘存储就绪（记录持久保存）")
             return Result(container: container, isPersistent: true)
         } catch {
+            print("[AutoCheckAI] SwiftData 磁盘容器失败：\(error.localizedDescription) → 降级内存容器")
             Logger.app.error("SwiftData 磁盘容器初始化失败，降级为内存存储（本次运行的检测记录不会持久保存）：\(error.localizedDescription, privacy: .public)")
             do {
                 let inMemory = try ModelContainer(
                     for: schema,
                     configurations: [ModelConfiguration(schema: schema, isStoredInMemoryOnly: true)]
                 )
+                print("[AutoCheckAI] 内存容器就绪（降级模式）")
                 return Result(container: inMemory, isPersistent: false)
             } catch {
                 fatalError("SwiftData 磁盘与内存容器均初始化失败：\(error)")
