@@ -111,7 +111,8 @@ enum MetadataCSVBuilder {
 
     /// 字段转义：含逗号/双引号/换行 → 双引号包裹 + 内部引号翻倍
     static func escape(_ field: String) -> String {
-        if field.contains(",") || field.contains("\"") || field.contains("\n") || field.contains("\r") {
+        if field.contains(",") || field.contains("\"")
+            || field.contains("\n") || field.contains("\r\n") || field.contains("\r") {
             return "\"" + field.replacingOccurrences(of: "\"", with: "\"\"") + "\""
         }
         return field
@@ -152,6 +153,12 @@ enum MetadataCSVBuilder {
                     inQuotes = true
                 case ",":
                     row.append(field)
+                    field = ""
+                case "\r\n":
+                    // Swift 将 CRLF 视为单一字素簇（UAX#29），必须先于 "\r" 匹配
+                    row.append(field)
+                    rows.append(row)
+                    row = []
                     field = ""
                 case "\r":
                     row.append(field)
