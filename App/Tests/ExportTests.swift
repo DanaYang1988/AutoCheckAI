@@ -116,7 +116,10 @@ final class ExportTests: XCTestCase {
             totalImages: 5, passCount: 1, failCount: 0, entries: []
         )
         XCTAssertFalse(manifest.countsConsistent)
+        // 全字段清零后才一致
         manifest.totalImages = 0
+        manifest.passCount = 0
+        manifest.failCount = 0
         XCTAssertTrue(manifest.countsConsistent)
     }
 }

@@ -150,8 +150,12 @@ enum MetadataCSVBuilder {
                 case 0x2C: // ,
                     row.append(field)
                     field = ""
-                case 0x0D: // \r
-                    index += 1 // 吞掉后续 \n
+                case 0x0D: // \r：行尾（RFC4180 CRLF），先收行再吞掉后续 \n
+                    row.append(field)
+                    rows.append(row)
+                    row = []
+                    field = ""
+                    index += 1 // 跳过 \n
                 case 0x0A: // \n
                     row.append(field)
                     rows.append(row)
