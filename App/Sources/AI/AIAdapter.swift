@@ -1,4 +1,5 @@
 import CoreML
+import CoreImage
 import Foundation
 import Vision
 import AutoCheckCore

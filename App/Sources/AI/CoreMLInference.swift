@@ -47,7 +47,7 @@ final class CoreMLDetector: AIInferenceService, @unchecked Sendable {
             ])
             // 推理耗时：model.prediction 单独计时（预处理在调用方，后处理在解析）
             let inferenceStart = CFAbsoluteTimeGetCurrent()
-            let output = try model.prediction(from: provider)
+            let output = try await model.prediction(from: provider)
             let inferenceMs = (CFAbsoluteTimeGetCurrent() - inferenceStart) * 1000
 
             let feature = output.featureValue(for: "coordinates") // 输出名见训练文档第 4 节
@@ -107,7 +107,7 @@ final class CoreMLClassifier: AIInferenceService, @unchecked Sendable {
             let provider = try MLDictionaryFeatureProvider(dictionary: [
                 "image": MLFeatureValue(pixelBuffer: crop)
             ])
-            let output = try model.prediction(from: provider)
+            let output = try await model.prediction(from: provider)
             guard let array = output.featureValue(for: "probs")?.multiArrayValue else {
                 throw AIInferenceError.invalidOutput("分类输出缺少 probs 特征")
             }
@@ -139,7 +139,7 @@ final class CoreMLEmbedding: AIInferenceService, @unchecked Sendable {
             let provider = try MLDictionaryFeatureProvider(dictionary: [
                 "image": MLFeatureValue(pixelBuffer: image)
             ])
-            let output = try model.prediction(from: provider)
+            let output = try await model.prediction(from: provider)
             guard let array = output.featureValue(for: "embedding")?.multiArrayValue else {
                 throw AIInferenceError.invalidOutput("特征输出缺少 embedding 特征")
             }

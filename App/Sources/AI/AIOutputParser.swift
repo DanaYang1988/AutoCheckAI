@@ -130,6 +130,7 @@ enum AIEmbeddingSearch {
             }
             scores.append((index, dot))
         }
-        return scores.sorted { $0.similarity > $1.similarity }.prefix(topK).map { $0 }
+        // 显式闭包参数（带标签元组数组的 sorted 推断在旧 SDK 有歧义）
+        return scores.sorted { (a, b) in a.similarity > b.similarity }.prefix(topK).map { $0 }
     }
 }
