@@ -341,11 +341,12 @@ final class ExportTests: XCTestCase {
     // MARK: - 导出编排（端到端 + 失败保护）
 
     @MainActor
-    private func makeMemoryContext() throws -> ModelContext {
+    private func makeMemoryContainer() throws -> ModelContainer {
+        // 注意：ModelContext 不保证强持有容器——容器被释放后 @Model 分配会触发运行时陷阱。
+        // 测试必须持有容器本身（返回容器而非裸 context）。
         let schema = AppModelContainerFactory.schema
         let config = ModelConfiguration(schema: schema, isStoredInMemoryOnly: true)
-        let container = try ModelContainer(for: schema, configurations: [config])
-        return container.mainContext
+        return try ModelContainer(for: schema, configurations: [config])
     }
 
     @MainActor
@@ -367,7 +368,8 @@ final class ExportTests: XCTestCase {
 
     @MainActor
     func testExporterEndToEndZIPMatchesManifestAndOriginalsUntouched() throws {
-        let context = try makeMemoryContext()
+        let container = try makeMemoryContainer()
+        let context = container.mainContext
         let images = try saveTwoImages(context: context)
         defer {
             for image in images {
@@ -398,7 +400,8 @@ final class ExportTests: XCTestCase {
 
     @MainActor
     func testExporterFailureKeepsOriginalsAndCleansPartials() throws {
-        let context = try makeMemoryContext()
+        let container = try makeMemoryContainer()
+        let context = container.mainContext
         let images = try saveTwoImages(context: context)
         defer {
             for image in images {
