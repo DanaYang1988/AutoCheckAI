@@ -33,9 +33,14 @@ enum CollectionCaptureSaver {
         // 2) 原图落盘：UUID 文件名，同名存在即抛错（不覆盖保护在存储层）
         let (relativePath, sha256Hex) = try CollectionImageStore.shared.saveImage(input.imageData)
 
-        // 3) 重复检测（同批次内相同 SHA-256）：标记 duplicate，首张为基准
+        // 3) 重复检测（同批次内相同 SHA-256）：标记 duplicate，首张为基准。
+        // #Predicate 不支持对捕获结构体的成员访问，先提升为局部常量
+        let hashForDuplicateCheck = sha256Hex
+        let batchForDuplicateCheck = input.batchID
         let duplicateDescriptor = FetchDescriptor<CaptureImageEntity>(
-            predicate: #Predicate { $0.sha256Hex == sha256Hex && $0.batchID == input.batchID }
+            predicate: #Predicate {
+                $0.sha256Hex == hashForDuplicateCheck && $0.batchID == batchForDuplicateCheck
+            }
         )
         let existingDuplicates = (try? context.fetch(duplicateDescriptor)) ?? []
         let isDuplicate = !existingDuplicates.isEmpty
