@@ -20,10 +20,11 @@ final class VisionContourService: AIInferenceService, @unchecked Sendable {
                 // 显式类型声明，避免 Optional.map / 数组 map 推断歧义
                 let observations: [VNContoursObservation] = request.results ?? []
                 let contours: [AIContour] = observations.map { observation in
-                    AIContour(
-                        normalizedPoints: observation.normalizedPath.points(),
+                    let points = observation.normalizedPath.points()
+                    return AIContour(
+                        normalizedPoints: points,
                         pointCount: observation.contourCount,
-                        aspectRatio: observation.aspectRatio
+                        aspectRatio: Self.aspectRatio(of: points)
                     )
                 }
                 continuation.resume(returning: contours)
@@ -47,5 +48,21 @@ extension CGPath {
             }
         }
         return result
+    }
+}
+
+extension VisionContourService {
+    /// 宽高比：轮廓点包围盒 宽/高（空轮廓返回 1）。
+    /// 注：部分 SDK 的 VNContoursObservation 无 aspectRatio 属性，自行计算。
+    static func aspectRatio(of points: [CGPoint]) -> Double {
+        guard points.count >= 2 else { return 1 }
+        let xs = points.map(\.x)
+        let ys = points.map(\.y)
+        guard let minX = xs.min(), let maxX = xs.max(),
+              let minY = ys.min(), let maxY = ys.max() else { return 1 }
+        let width = maxX - minX
+        let height = maxY - minY
+        guard width > 0, height > 0 else { return 1 }
+        return Double(width / height)
     }
 }
