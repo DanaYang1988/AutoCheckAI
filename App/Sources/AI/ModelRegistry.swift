@@ -23,7 +23,8 @@ enum AIModelCatalog {
 }
 
 /// 已加载模型包：模型 + 版本号（版本号随记录留痕）+ 模型自带标签表（可选）。
-struct AIModelBundle: Sendable {
+/// MLModel 在旧 SDK 未声明 Sendable（Xcode 16），包只读使用，@unchecked 声明。
+struct AIModelBundle: @unchecked Sendable {
     var model: MLModel
     var name: String
     var version: String

@@ -92,8 +92,13 @@ protocol AIInferenceService: Sendable {
     func contours(in pixelBuffer: CVPixelBuffer) async throws -> [AIContour]
 }
 
-// 默认实现：不支持的能力明确抛错
+// 默认实现：不支持的能力明确抛错（全部四种能力一致——协议边界要求，
+// 任何未实现的能力都必须报错而非静默）
 extension AIInferenceService {
+    func detect(in pixelBuffer: CVPixelBuffer) async throws -> AIDetectionResult {
+        throw AIInferenceError.capabilityUnsupported("\(serviceID) 不支持检测")
+    }
+
     func classify(crop: CVPixelBuffer) async throws -> [AICandidate] {
         throw AIInferenceError.capabilityUnsupported("\(serviceID) 不支持细分类")
     }
