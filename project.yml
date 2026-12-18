@@ -30,6 +30,13 @@ targets:
     platform: iOS
     sources:
       - path: App/Sources
+        excludes:
+          # SeedData 单独作为文件夹引用（保持目录结构整包拷贝），
+          # 否则 .json 被平铺进 bundle 根目录，subdirectory 查找失败
+          - Resources/SeedData
+      - path: App/Sources/Resources/SeedData
+        type: folder
+        buildPhase: resources
     dependencies:
       - package: AutoCheckCore
     info:
