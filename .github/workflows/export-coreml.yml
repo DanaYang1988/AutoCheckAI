@@ -18,8 +18,9 @@ jobs:
 
       - name: Install coremltools
         run: |
-          # ONNX 前端最后支持版本是 7.2（8.0 起移除）；onnx 1.16.2 与之兼容
-          pip install -q "onnx==1.16.2" "coremltools==7.2"
+          # 实证：7.2/8.2/9.0 的 wheel 均无 ONNX 前端模块；
+          # 6.x 为最后含 ONNX 前端的版本线，配套 onnx 1.13
+          pip install -q "onnx==1.13.1" "coremltools==6.3"
 
       - name: "Convert ONNX to Core ML (contract v2: ONNX End2End NMS)"
         run: |
