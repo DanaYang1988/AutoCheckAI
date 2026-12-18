@@ -95,8 +95,9 @@ struct ImageBrowserView: View {
         .background(Color.white)
     }
 
-    private func filterChip(_ text: LocalizedStringKey) -> some View {
-        Text(text)
+    /// 入参为 key 字符串（零件 ID 是动态值，非字面量不能隐式转 LocalizedStringKey）
+    private func filterChip(_ key: String) -> some View {
+        Text(LocalizedStringKey(key))
             .font(.caption)
             .padding(.horizontal, 10)
             .padding(.vertical, 6)
