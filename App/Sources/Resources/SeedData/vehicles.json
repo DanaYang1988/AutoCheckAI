@@ -4,12 +4,24 @@
       "code": "BJ7",
       "nameEn": "BJ7 Body-in-White",
       "nameZh": "BJ7 白车身",
+      "category": "body",
       "isActive": true,
       "parts": [
         { "partID": "BJ7-HINGE-L", "nameEn": "Front Left Door Hinge", "nameZh": "前门左铰链", "category": "hinge", "symbol": "door.left.hand.closed" },
         { "partID": "BJ7-HINGE-R", "nameEn": "Front Right Door Hinge", "nameZh": "前门右铰链", "category": "hinge", "symbol": "door.right.hand.closed" },
         { "partID": "BJ7-CLIP", "nameEn": "Wiring Harness Clip", "nameZh": "线束卡扣", "category": "clip", "symbol": "paperclip" },
         { "partID": "BJ7-SENSOR", "nameEn": "Door Sensor", "nameZh": "车门传感器", "category": "sensor", "symbol": "sensor" }
+      ]
+    },
+    {
+      "code": "T7",
+      "nameEn": "T7 Final Assembly",
+      "nameZh": "T7 总装",
+      "category": "assembly",
+      "isActive": true,
+      "parts": [
+        { "partID": "T7-CONN", "nameEn": "Harness Connector", "nameZh": "线束连接器", "category": "harness", "symbol": "cable.connector" },
+        { "partID": "T7-LATCH", "nameEn": "Hood Latch", "nameZh": "机盖锁扣", "category": "latch", "symbol": "lock.fill" }
       ]
     }
   ]

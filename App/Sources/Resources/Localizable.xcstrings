@@ -3,8 +3,140 @@
   "strings" : {
     "tab.workbench" : {
       "localizations" : {
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "Workbench" } },
-        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "工作台" } }
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Dashboard" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "首页" } }
+      }
+    },
+    "dashboard.title" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Dashboard" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "首页" } }
+      }
+    },
+    "dashboard.vehicleManagement" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Vehicles" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "车型管理" } }
+      }
+    },
+    "dashboard.partsLibrary" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Parts Library" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "零件库" } }
+      }
+    },
+    "dashboard.records" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Records" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "检测记录" } }
+      }
+    },
+    "vehicle.category.body" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Body-in-White" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "白车身" } }
+      }
+    },
+    "vehicle.category.assembly" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Final Assembly" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "总装" } }
+      }
+    },
+    "vehicle.none" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "None" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "暂无" } }
+      }
+    },
+    "vehicle.partsCount" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "%lld parts" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "%lld 个零件" } }
+      }
+    },
+    "parts.title" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Parts Library" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "零件库" } }
+      }
+    },
+    "parts.demoImage" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "DEMO" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "演示" } }
+      }
+    },
+    "parts.demoImageNote" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Part images are demo placeholders (local mock data, not real AI recognition)" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "零件图片为演示占位图（本地模拟数据，非真实 AI 识别）" } }
+      }
+    },
+    "parts.standardCount" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Std ×%lld" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "标准 ×%lld" } }
+      }
+    },
+    "parts.noStandard" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "No ruleset" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "未配置规则" } }
+      }
+    },
+    "part.category.hinge" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Hinge" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "铰链" } }
+      }
+    },
+    "part.category.clip" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Clip" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "卡扣" } }
+      }
+    },
+    "part.category.sensor" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Sensor" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "传感器" } }
+      }
+    },
+    "part.category.harness" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Harness" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "线束" } }
+      }
+    },
+    "part.category.latch" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Latch" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "锁扣" } }
+      }
+    },
+    "result.partDetail" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Part Details" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "零件明细" } }
+      }
+    },
+    "result.actualVsStandard" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Actual %lld / Std %lld" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "实际 %lld / 标准 %lld" } }
+      }
+    },
+    "result.actualSlashStandard" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Actual / Standard" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "实际 / 标准" } }
+      }
+    },
+    "history.noIssues" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "No issues" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "无异常" } }
       }
     },
     "tab.history" : {

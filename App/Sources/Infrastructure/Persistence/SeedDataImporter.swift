@@ -24,6 +24,8 @@ enum SeedDataImporter {
             var code: String
             var nameEn: String
             var nameZh: String
+            /// body（白车身）/ assembly（总装）
+            var category: String
             var isActive: Bool
             var parts: [PartSeed]
         }
@@ -43,7 +45,13 @@ enum SeedDataImporter {
 
         var partEntitiesByID: [String: PartEntity] = [:]
         for vehicle in vehiclesFile.vehicles {
-            let vehicleEntity = VehicleModelEntity(code: vehicle.code, nameEn: vehicle.nameEn, nameZh: vehicle.nameZh, isActive: vehicle.isActive)
+            let vehicleEntity = VehicleModelEntity(
+                code: vehicle.code,
+                nameEn: vehicle.nameEn,
+                nameZh: vehicle.nameZh,
+                categoryRaw: vehicle.category,
+                isActive: vehicle.isActive
+            )
             for part in vehicle.parts {
                 let partEntity: PartEntity
                 if let existing = partEntitiesByID[part.partID] {

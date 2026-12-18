@@ -1,11 +1,17 @@
 import Foundation
 
-/// 工作台检测链路的导航步骤（流程数据在 InspectionFlowModel，路径只描述步骤）。
+/// 首页导航步骤（检测流程步骤 + 管理类页面）。
+/// 检测流程数据在 InspectionFlowModel，路径只描述步骤。
 enum WorkbenchRoute: Hashable {
+    // 检测流程
     case vehicleSelection
     case checklist
     case camera
     case qualityGate
     case preview
     case inspectionResult
+    // 管理类页面
+    case vehicleManagement
+    case partsLibrary
+    case history
 }

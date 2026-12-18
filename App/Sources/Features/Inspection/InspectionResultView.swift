@@ -1,11 +1,13 @@
 import SwiftUI
+import SwiftData
 import UIKit
 import AutoCheckCore
 
-/// 检测结果页：裁决（OK 绿 / 复核 黄 / NG 红）+ 检测框叠加原图 + 问题清单 + 版本留痕。
+/// 检测结果页：裁决（OK 绿 / 复核 黄 / NG 红）+ 检测框叠加原图 + 零件明细表 + 问题清单 + 版本留痕。
 /// 演示模式时顶部固定橙色横幅（.demoBanner）。
 struct InspectionResultView: View {
     @Bindable var flow: InspectionFlowModel
+    @Query(sort: \PartEntity.partIDRaw) private var parts: [PartEntity]
     /// 完成（父视图 pop 回工作台根）
     let onFinish: () -> Void
     /// 再检一次（父视图 pop 回相机并重置本次流程状态）
@@ -23,22 +25,19 @@ struct InspectionResultView: View {
                             .padding(.horizontal)
                     }
 
+                    partDetailTable(result)
+
                     Text("result.meta \(result.vehicleModelCode) \(result.ruleSetVersion) \(result.modelVersion)")
                         .font(.caption2)
                         .foregroundStyle(.secondary)
 
                     issueList(result)
 
-                    HStack(spacing: 16) {
+                    HStack(spacing: 14) {
                         Button("result.retake") { onRetake() }
-                            .buttonStyle(.bordered)
-                        Button {
-                            onFinish()
-                        } label: {
-                            Text("result.finish")
-                                .frame(maxWidth: .infinity)
-                        }
-                        .buttonStyle(.borderedProminent)
+                            .buttonStyle(SecondaryActionButtonStyle())
+                        Button("result.finish") { onFinish() }
+                            .buttonStyle(PrimaryActionButtonStyle())
                     }
                     .padding(.horizontal)
                     .padding(.bottom)
@@ -46,9 +45,75 @@ struct InspectionResultView: View {
                 .padding(.top)
             }
         }
+        .themeBackground()
         .navigationTitle("result.title")
+        .navigationBarTitleDisplayMode(.inline)
         .navigationBarBackButtonHidden(true)
         .demoBannerIfNeeded(flow.result?.isDemo ?? false)
+    }
+
+    // MARK: - 零件明细表（型号/实际/标准/状态）
+
+    private func partDetailTable(_ result: InspectionResult) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("result.partDetail")
+                .font(.headline)
+                .foregroundStyle(AppTheme.primaryDark)
+                .frame(maxWidth: .infinity, alignment: .leading)
+
+            ForEach(flow.ruleSet?.expectations ?? [], id: \.partID) { expectation in
+                let partID = expectation.partID
+                let actual = result.counts[partID.rawValue] ?? 0
+                let status = partStatus(for: partID, in: result)
+
+                HStack {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(partName(for: partID))
+                            .font(.subheadline.bold())
+                            .foregroundStyle(AppTheme.primaryDark)
+                        Text(partID.rawValue)
+                            .font(.caption2)
+                            .foregroundStyle(.secondary)
+                    }
+                    Spacer()
+                    VStack(alignment: .trailing, spacing: 2) {
+                        Text("result.actualVsStandard \(actual) \(expectation.requiredCount)")
+                            .font(.subheadline.bold())
+                            .foregroundStyle(status.0)
+                        Text("result.actualSlashStandard")
+                            .font(.system(size: 8))
+                            .foregroundStyle(.secondary)
+                    }
+                    Spacer()
+                    Text(status.1)
+                        .font(.caption.bold())
+                        .statusBadge(status.0)
+                }
+                .padding(12)
+                .background(Color.white, in: RoundedRectangle(cornerRadius: 12))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 12)
+                        .strokeBorder(AppTheme.cardBorder, lineWidth: 1)
+                )
+            }
+        }
+        .padding(.horizontal)
+    }
+
+    /// 零件状态：issues 中有 error → NG 红；有 warning → 复核 黄；否则 OK 绿
+    private func partStatus(for partID: PartID, in result: InspectionResult) -> (Color, LocalizedStringKey) {
+        let issues = result.issues.filter { $0.partID == partID }
+        if issues.contains(where: { $0.severity == .error }) {
+            return (AppTheme.ng, "verdict.ng")
+        }
+        if !issues.isEmpty {
+            return (AppTheme.review, "verdict.review")
+        }
+        return (AppTheme.ok, "verdict.ok")
+    }
+
+    private func partName(for partID: PartID) -> String {
+        parts.first { $0.partIDRaw == partID.rawValue }?.nameZh ?? partID.rawValue
     }
 
     // MARK: - 裁决头

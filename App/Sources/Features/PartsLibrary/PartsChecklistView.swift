@@ -29,18 +29,15 @@ struct PartsChecklistView: View {
             }
         }
         .navigationTitle(ruleSet.vehicleModelCode)
+        .navigationBarTitleDisplayMode(.inline)
+        .themeBackground()
         .safeAreaInset(edge: .bottom) {
-            Button {
+            Button("checklist.startCapture") {
                 onStartCapture()
-            } label: {
-                Text("checklist.startCapture")
-                    .font(.headline)
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 8)
             }
-            .buttonStyle(.borderedProminent)
+            .buttonStyle(PrimaryActionButtonStyle())
             .padding()
-            .background(.bar)
+            .background(Color.white)
         }
     }
 

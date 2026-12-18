@@ -28,6 +28,9 @@ struct AutoCheckAIApp: App {
     var body: some Scene {
         WindowGroup {
             RootTabView()
+                // 工业工具类 App 固定浅色模式，保证白底主题一致
+                .preferredColorScheme(.light)
+                .tint(AppTheme.primary)
                 .environment(appState)
                 .environment(\.modelContext, modelContainer.mainContext)
                 // 登录门：未登录时覆盖整个 App（本地模拟登录，见 LoginView）

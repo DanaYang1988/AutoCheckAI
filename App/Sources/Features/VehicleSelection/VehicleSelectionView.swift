@@ -10,16 +10,21 @@ struct VehicleSelectionView: View {
     /// 选中并加载规则集成功后的回调（父视图 push checklist）
     let onSelected: () -> Void
 
+    private var bodyVehicles: [VehicleModelEntity] { vehicles.filter { $0.categoryRaw == "body" && $0.isActive } }
+    private var assemblyVehicles: [VehicleModelEntity] { vehicles.filter { $0.categoryRaw == "assembly" && $0.isActive } }
+
     var body: some View {
-        List(vehicles) { vehicle in
-            Button {
-                select(vehicle)
-            } label: {
-                VehicleCard(vehicle: vehicle)
+        List {
+            Section("vehicle.category.body") {
+                vehicleButtons(bodyVehicles)
             }
-            .buttonStyle(.plain)
+            Section("vehicle.category.assembly") {
+                vehicleButtons(assemblyVehicles)
+            }
         }
+        .themeBackground()
         .navigationTitle("vehicle.title")
+        .navigationBarTitleDisplayMode(.inline)
         .alert("error.title", isPresented: Binding(
             get: { flow.errorMessageKey != nil },
             set: { if !$0 { flow.errorMessageKey = nil } }
@@ -28,6 +33,24 @@ struct VehicleSelectionView: View {
         } message: {
             if let key = flow.errorMessageKey {
                 Text(LocalizedStringKey(key))
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func vehicleButtons(_ list: [VehicleModelEntity]) -> some View {
+        if list.isEmpty {
+            Text("vehicle.none")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+        } else {
+            ForEach(list) { vehicle in
+                Button {
+                    select(vehicle)
+                } label: {
+                    VehicleCard(vehicle: vehicle)
+                }
+                .buttonStyle(.plain)
             }
         }
     }

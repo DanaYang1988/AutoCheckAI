@@ -33,11 +33,11 @@ struct PhotoPreviewView: View {
                     .foregroundStyle(.orange)
             }
 
-            HStack(spacing: 16) {
+            HStack(spacing: 14) {
                 Button("preview.retake") {
                     onRetake()
                 }
-                .buttonStyle(.bordered)
+                .buttonStyle(SecondaryActionButtonStyle())
                 .disabled(flow.isProcessing)
 
                 Button {
@@ -45,18 +45,20 @@ struct PhotoPreviewView: View {
                 } label: {
                     if flow.isProcessing {
                         ProgressView()
+                            .tint(.white)
                             .frame(maxWidth: .infinity)
+                            .padding(.vertical, 4)
                     } else {
                         Text("preview.start")
-                            .frame(maxWidth: .infinity)
                     }
                 }
-                .buttonStyle(.borderedProminent)
+                .buttonStyle(PrimaryActionButtonStyle())
                 .disabled(flow.isProcessing)
             }
             .padding(.horizontal)
             .padding(.bottom)
         }
+        .themeBackground()
         .navigationTitle("preview.title")
         .alert("error.title", isPresented: Binding(
             get: { flow.errorMessageKey != nil },

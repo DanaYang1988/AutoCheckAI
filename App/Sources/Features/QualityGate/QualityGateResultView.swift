@@ -43,29 +43,23 @@ struct QualityGateResultView: View {
                 }
 
                 VStack(spacing: 12) {
-                    Button {
+                    Button("quality.retake") {
                         onRetake()
-                    } label: {
-                        Text("quality.retake")
-                            .font(.headline)
-                            .frame(maxWidth: .infinity)
-                            .padding(.vertical, 8)
                     }
-                    .buttonStyle(.borderedProminent)
+                    .buttonStyle(PrimaryActionButtonStyle())
 
-                    Button {
+                    Button("quality.forceContinue") {
                         onContinue()
-                    } label: {
-                        Text("quality.forceContinue")
-                            .font(.subheadline)
                     }
-                    .buttonStyle(.bordered)
+                    .buttonStyle(SecondaryActionButtonStyle())
                 }
                 .padding(.horizontal)
             }
             .padding()
         }
+        .themeBackground()
         .navigationTitle("quality.title")
+        .navigationBarTitleDisplayMode(.inline)
     }
 
     private func metricKey(_ metric: QualityMetricKind) -> LocalizedStringKey {

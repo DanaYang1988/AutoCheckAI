@@ -19,12 +19,8 @@ enum L10n {
         LocalizedStringKey("verdict.\(verdict.rawValue)")
     }
 
-    /// 裁决显示颜色：OK 绿 / 复核 黄 / NG 红
+    /// 裁决显示颜色：OK 绿 / 复核 黄 / NG 红（主题色板，见 AppTheme）
     static func verdictColor(_ verdict: InspectionVerdict) -> Color {
-        switch verdict {
-        case .ok: .green
-        case .review: .yellow
-        case .ng: .red
-        }
+        AppTheme.verdictColor(verdict)
     }
 }

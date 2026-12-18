@@ -29,14 +29,17 @@ final class VehicleModelEntity {
     @Attribute(.unique) var code: String
     var nameEn: String
     var nameZh: String
+    /// 类别：body（白车身）/ assembly（总装）
+    var categoryRaw: String
     var isActive: Bool
     @Relationship(deleteRule: .cascade, inverse: \PartEntity.vehicleModels)
     var parts: [PartEntity] = []
 
-    init(code: String, nameEn: String, nameZh: String, isActive: Bool = true) {
+    init(code: String, nameEn: String, nameZh: String, categoryRaw: String = "body", isActive: Bool = true) {
         self.code = code
         self.nameEn = nameEn
         self.nameZh = nameZh
+        self.categoryRaw = categoryRaw
         self.isActive = isActive
     }
 }

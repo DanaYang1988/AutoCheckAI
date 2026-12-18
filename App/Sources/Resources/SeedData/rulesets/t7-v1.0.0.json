@@ -1,0 +1,21 @@
+{
+  "version": "1.0.0",
+  "vehicleModelCode": "T7",
+  "expectations": [
+    {
+      "partID": "T7-CONN",
+      "requiredCount": 2,
+      "similarPartIDs": [],
+      "requiresOrientationCheck": false,
+      "orientationToleranceDegrees": 15
+    },
+    {
+      "partID": "T7-LATCH",
+      "requiredCount": 1,
+      "zone": { "x": 0.2, "y": 0.3, "width": 0.6, "height": 0.4 },
+      "similarPartIDs": [],
+      "requiresOrientationCheck": false,
+      "orientationToleranceDegrees": 15
+    }
+  ]
+}
