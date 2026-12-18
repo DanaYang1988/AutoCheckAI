@@ -774,6 +774,12 @@
         "en" : { "stringUnit" : { "state" : "translated", "value" : "Avoid glare and shadows" } },
         "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "避免强反光与阴影" } }
       }
+    },
+    "storage.fallbackBanner" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Storage unavailable: inspection records will NOT be saved after app restart" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "存储不可用：检测记录在重启后不会保存" } }
+      }
     }
   },
   "version" : "1.0"

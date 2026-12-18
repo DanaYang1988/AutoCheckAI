@@ -6,30 +6,13 @@ struct AutoCheckAIApp: App {
     @State private var appState = AppState()
 
     private let modelContainer: ModelContainer
+    /// 本次启动存储模式（false = 内存降级，需提示用户数据不持久）
+    private let persistentStoreIsAvailable: Bool
 
     init() {
-        let schema = Schema([
-            UserEntity.self,
-            VehicleModelEntity.self,
-            PartEntity.self,
-            RuleSetEntity.self,
-            MLModelInfoEntity.self,
-            InspectionRecordEntity.self
-        ])
-        if let container = try? ModelContainer(for: schema) {
-            modelContainer = container
-        } else if let fallback = try? ModelContainer(
-            for: schema,
-            configurations: [ModelConfiguration(schema: schema, isStoredInMemoryOnly: true)]
-        ) {
-            // 磁盘存储不可用（沙箱限制/存储损坏/开发期 schema 迁移失败）时降级为内存存储：
-            // App 保持可用、种子数据照常导入，但检测记录不持久化。
-            // 不 fatalError——异常情况不能让 App 崩溃（原始需求第 10 条）。
-            modelContainer = fallback
-        } else {
-            // 连内存容器都无法创建才是真正不可恢复的情况
-            fatalError("SwiftData 容器初始化失败（磁盘与内存均不可用）")
-        }
+        let result = AppModelContainerFactory.make()
+        modelContainer = result.container
+        persistentStoreIsAvailable = result.isPersistent
     }
 
     var body: some Scene {
@@ -49,7 +32,9 @@ struct AutoCheckAIApp: App {
                         .environment(appState)
                 }
                 .task {
-                    // 种子数据导入（幂等）
+                    // 存储模式上报（UI 在降级模式下显示持久化警告横幅）
+                    appState.isPersistentStoreAvailable = persistentStoreIsAvailable
+                    // 种子数据导入（幂等；内存降级模式下照常工作）
                     do {
                         try SeedDataImporter.importIfNeeded(context: modelContainer.mainContext)
                     } catch {
