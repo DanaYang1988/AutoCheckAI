@@ -173,7 +173,8 @@ final class CollectionTests: XCTestCase {
     }
 
     @MainActor
-    func testUniqueImageIDConstraint() throws {
+    func testUniqueGuardRejectsDuplicateImageID() throws {
+        // SwiftData @Attribute(.unique) 本地保存不强制唯一——应用层守卫必须拦截
         let container = try makeInMemoryContainer()
         let context = container.mainContext
 
@@ -187,8 +188,28 @@ final class CollectionTests: XCTestCase {
         }
         context.insert(makeImage(id: "IMG-DUP"))
         try context.save()
-        context.insert(makeImage(id: "IMG-DUP"))
-        XCTAssertThrowsError(try context.save(), "imageID 唯一约束必须生效")
+        // 第二个同 ID 被守卫拒绝
+        XCTAssertThrowsError(try CollectionUniqueGuard.ensureImageIDAvailable("IMG-DUP", context: context)) { error in
+            guard case CollectionValidationError.duplicateID(let field, _) = error else {
+                return XCTFail("应为 duplicateID，实际 \(error)")
+            }
+            XCTAssertEqual(field, "image_id")
+        }
+    }
+
+    @MainActor
+    func testUniqueGuardRejectsDuplicateSampleAndBatch() throws {
+        let container = try makeInMemoryContainer()
+        let context = container.mainContext
+        context.insert(PhysicalSampleEntity(sampleID: "SAMPLE-1", partIDRaw: "P", vehicleModelCode: "BJ7"))
+        context.insert(CaptureBatchEntity(batchID: "B-1", name: "b", vehicleModelCode: "BJ7"))
+        try context.save()
+
+        XCTAssertThrowsError(try CollectionUniqueGuard.ensureSampleIDAvailable("SAMPLE-1", context: context))
+        XCTAssertThrowsError(try CollectionUniqueGuard.ensureBatchIDAvailable("B-1", context: context))
+        // 新 ID 通过
+        try CollectionUniqueGuard.ensureSampleIDAvailable("SAMPLE-2", context: context)
+        try CollectionUniqueGuard.ensureBatchIDAvailable("B-2", context: context)
     }
 
     // MARK: - 存储：不覆盖保护 + 哈希校验

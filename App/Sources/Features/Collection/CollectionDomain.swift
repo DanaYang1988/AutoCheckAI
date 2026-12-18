@@ -1,4 +1,5 @@
 import Foundation
+import SwiftData
 import AutoCheckCore
 
 // 数据采集领域类型（阶段三 A）。Core 规则引擎冻结——本模块全部为 App 层类型，
@@ -31,6 +32,8 @@ enum CaptureSource: String, Codable, Sendable {
 enum CollectionValidationError: Error, Equatable, Sendable {
     case emptyField(String)
     case invalidFormat(String, value: String)
+    /// 唯一性冲突（SwiftData @Attribute(.unique) 本地保存不强制，应用层显式守卫）
+    case duplicateID(String, value: String)
 }
 
 /// 采集领域校验（纯函数，CI 可测）。
@@ -59,6 +62,37 @@ enum CollectionValidator {
         try validateIdentifier(physicalSampleID, fieldName: "physical_sample_id")
         try validateIdentifier(vehicleModelCode, fieldName: "vehicle_model")
         // 枚举本身就是类型安全的（不存在的角度/光照无法构造）
+    }
+}
+
+/// 唯一性守卫（App 层强制）：@Attribute(.unique) 只对 CloudKit 去重生效，
+/// 本地存储不抛错——插入前必须显式检查，重复即拒绝。
+enum CollectionUniqueGuard {
+    static func ensureImageIDAvailable(_ imageID: String, context: ModelContext) throws {
+        let descriptor = FetchDescriptor<CaptureImageEntity>(
+            predicate: #Predicate { $0.imageID == imageID }
+        )
+        guard (try? context.fetchCount(descriptor)) == 0 else {
+            throw CollectionValidationError.duplicateID("image_id", value: imageID)
+        }
+    }
+
+    static func ensureSampleIDAvailable(_ sampleID: String, context: ModelContext) throws {
+        let descriptor = FetchDescriptor<PhysicalSampleEntity>(
+            predicate: #Predicate { $0.sampleID == sampleID }
+        )
+        guard (try? context.fetchCount(descriptor)) == 0 else {
+            throw CollectionValidationError.duplicateID("physical_sample_id", value: sampleID)
+        }
+    }
+
+    static func ensureBatchIDAvailable(_ batchID: String, context: ModelContext) throws {
+        let descriptor = FetchDescriptor<CaptureBatchEntity>(
+            predicate: #Predicate { $0.batchID == batchID }
+        )
+        guard (try? context.fetchCount(descriptor)) == 0 else {
+            throw CollectionValidationError.duplicateID("capture_batch", value: batchID)
+        }
     }
 }
 
