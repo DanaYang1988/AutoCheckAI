@@ -22,11 +22,13 @@ enum AIModelCatalog {
     static let allModelNames = [detectorName, classifierName, embeddingName, segmenterName, holeDetectorName]
 }
 
-/// 已加载模型包：模型 + 版本号（版本号随记录留痕）。
+/// 已加载模型包：模型 + 版本号（版本号随记录留痕）+ 模型自带标签表（可选）。
 struct AIModelBundle: Sendable {
     var model: MLModel
     var name: String
     var version: String
+    /// 模型自带标签表（Models/{name}-labels.txt）；nil = 未附带标签文件
+    var labels: [String]?
 }
 
 /// 模型加载注册表：SwiftData 登记（MLModelInfoEntity，唯一事实源）+ Bundle 模型文件。
@@ -41,13 +43,17 @@ final class ModelRegistry: @unchecked Sendable {
 
     private init() {}
 
-    /// 加载指定目录模型。
+    /// 加载指定目录模型（含标签文件与版本完整性检查）。
     func load(named name: String, entities: [MLModelInfoEntity]) throws -> AIModelBundle {
         guard let entity = entities.first(where: { $0.name == name }) else {
             throw AIInferenceError.modelNotInstalled(modelName: name)
         }
         guard entity.installedAt != nil else {
             throw AIInferenceError.modelNotInstalled(modelName: name)
+        }
+        // 版本登记完整性：版本号为空视为登记异常（版本随检测记录留痕，不能缺失）
+        guard !entity.version.trimmingCharacters(in: .whitespaces).isEmpty else {
+            throw AIInferenceError.modelLoadFailed(modelName: name, reason: "模型登记缺少版本号")
         }
         guard let url = Bundle.main.url(
             forResource: name,
@@ -61,9 +67,24 @@ final class ModelRegistry: @unchecked Sendable {
         }
         do {
             let model = try MLModel(contentsOf: url)
-            return AIModelBundle(model: model, name: name, version: entity.version)
+            return AIModelBundle(model: model, name: name, version: entity.version, labels: loadLabels(for: name))
         } catch {
             throw AIInferenceError.modelLoadFailed(modelName: name, reason: error.localizedDescription)
         }
+    }
+
+    /// 模型自带标签表（Models/{name}-labels.txt，每行一个类别名 = PartID）。
+    /// 缺失返回 nil（由调用方决定回退策略）。
+    func loadLabels(for name: String) -> [String]? {
+        guard let url = Bundle.main.url(
+            forResource: "\(name)-labels",
+            withExtension: "txt",
+            subdirectory: "Models"
+        ),
+        let content = try? String(contentsOf: url, encoding: .utf8) else { return nil }
+        return content
+            .components(separatedBy: .newlines)
+            .map { $0.trimmingCharacters(in: .whitespaces) }
+            .filter { !$0.isEmpty }
     }
 }

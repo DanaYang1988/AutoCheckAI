@@ -15,13 +15,26 @@ final class CoreMLDetector: AIInferenceService, @unchecked Sendable {
     private let classNames: [String]
 
     /// - Parameters:
-    ///   - bundle: 已加载模型包（ModelRegistry）
-    ///   - classNames: 类别表（PartID 字符串，顺序与训练导出一致；模型包内标签文件缺失时由调用方提供）
+    ///   - bundle: 已加载模型包（ModelRegistry，含可选自带标签表）
+    ///   - classNames: 调用方注入的类别表（规则集零件清单 + unknown）。
+    ///     模型自带标签文件存在时以它为准并校验覆盖规则集全部零件（版本/契约不匹配即报错）。
     init(bundle: AIModelBundle, classNames: [String]? = nil) throws {
         model = bundle.model
         modelVersion = "\(bundle.name)-\(bundle.version)"
-        // 类别表优先取调用方注入（规则集零件清单），保证与规则集 PartID 一致
-        self.classNames = classNames ?? []
+        let injected = classNames ?? []
+        if let bundledLabels = bundle.labels {
+            // 模型自带标签为准；校验规则集零件全覆盖（unknown 类除外）
+            let required = injected.filter { $0 != "unknown" }
+            try AIOutputParser.verifyLabelCoverage(modelLabels: bundledLabels, requiredPartIDs: required)
+            self.classNames = bundledLabels
+        } else {
+            // 无标签文件：回退注入类别表（记录日志，真机验收清单跟进）
+            print("[AutoCheckAI] 模型未附带标签文件，使用规则集注入类别表（\(injected.count) 类）")
+            guard !injected.isEmpty else {
+                throw AIInferenceError.invalidOutput("检测器未注入类别表且模型无标签文件")
+            }
+            self.classNames = injected
+        }
     }
 
     func detect(in pixelBuffer: CVPixelBuffer) async throws -> AIDetectionResult {
@@ -32,14 +45,18 @@ final class CoreMLDetector: AIInferenceService, @unchecked Sendable {
             let provider = try MLDictionaryFeatureProvider(dictionary: [
                 "image": MLFeatureValue(pixelBuffer: pixelBuffer)
             ])
+            // 推理耗时：model.prediction 单独计时（预处理在调用方，后处理在解析）
+            let inferenceStart = CFAbsoluteTimeGetCurrent()
             let output = try model.prediction(from: provider)
+            let inferenceMs = (CFAbsoluteTimeGetCurrent() - inferenceStart) * 1000
+
             let feature = output.featureValue(for: "coordinates") // 输出名见训练文档第 4 节
             guard let array = feature?.multiArrayValue else {
                 throw AIInferenceError.invalidOutput("检测输出缺少 coordinates 特征")
             }
-            let start = CFAbsoluteTimeGetCurrent()
+            let postStart = CFAbsoluteTimeGetCurrent()
             let detections = try AIOutputParser.parseNMSDetections(array: array, classNames: classNames)
-            let elapsed = (CFAbsoluteTimeGetCurrent() - start) * 1000
+            let postprocessMs = (CFAbsoluteTimeGetCurrent() - postStart) * 1000
 
             let instances = detections.map { detection in
                 AIInstance(
@@ -51,7 +68,13 @@ final class CoreMLDetector: AIInferenceService, @unchecked Sendable {
                     embedding: nil
                 )
             }
-            return AIDetectionResult(instances: instances, modelVersion: modelVersion, inferenceMs: elapsed)
+            return AIDetectionResult(
+                instances: instances,
+                modelVersion: modelVersion,
+                preprocessMs: 0, // 预处理发生在调用方（ImageUtils），由调用方填写
+                inferenceMs: inferenceMs,
+                postprocessMs: postprocessMs
+            )
         } catch let error as AIInferenceError {
             throw error
         } catch {

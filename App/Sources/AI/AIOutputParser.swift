@@ -4,7 +4,14 @@ import Foundation
 /// 模型输出解析（纯函数，CI 可测）。
 /// 输出格式规范见 Docs/ai-training-pipeline.md 第 4 节——训练导出时必须严格匹配，
 /// 不匹配时抛 invalidOutput，绝不猜测。
+/// 异常防护：NaN/Inf/负尺寸/越界类别/概率和异常/空输出全部有明确行为（拒绝或空结果）。
 enum AIOutputParser {
+    /// 数值有限性检查（NaN/Inf 一律拒绝，防止污染规则引擎几何计算）
+    private static func requireFinite(_ values: [Double], context: String) throws {
+        for value in values where !value.isFinite {
+            throw AIInferenceError.invalidOutput("\(context) 含 NaN/Inf 异常值")
+        }
+    }
     /// NMS 输出解析：检测模型输出 [N, 7]
     /// 每行 = [cx, cy, w, h, confidence, classIndex, 1]
     /// - cx/cy/w/h 归一化 [0,1]，左上原点（YOLO 约定，与 Core BoundingBox 一致）
@@ -25,8 +32,13 @@ enum AIOutputParser {
             let w = array[[i, 2] as [NSNumber]].doubleValue
             let h = array[[i, 3] as [NSNumber]].doubleValue
             let confidence = array[[i, 4] as [NSNumber]].doubleValue
-            let classIndex = array[[i, 5] as [NSNumber]].intValue
+            let classIndexValue = array[[i, 5] as [NSNumber]].doubleValue
+            try requireFinite([cx, cy, w, h, confidence, classIndexValue], context: "检测输出第 \(i) 行")
+            guard w >= 0, h >= 0 else {
+                throw AIInferenceError.invalidOutput("检测输出第 \(i) 行宽高为负（\(w), \(h)）")
+            }
             guard confidence >= minConfidence else { continue }
+            let classIndex = Int(classIndexValue)
             guard classIndex >= 0 && classIndex < classNames.count else {
                 throw AIInferenceError.invalidOutput("类别索引 \(classIndex) 超出标签表（\(classNames.count) 类）")
             }
@@ -51,11 +63,18 @@ enum AIOutputParser {
             throw AIInferenceError.invalidOutput("分类输出形状应为 [1, C=\(classNames.count)]，实际 \(array.shape)")
         }
         var candidates: [AICandidate] = []
+        var sum = 0.0
         for i in 0..<classNames.count {
             let value = array[[0, i] as [NSNumber]].doubleValue
+            try requireFinite([value], context: "分类输出第 \(i) 项")
+            sum += value
             if value >= minConfidence {
                 candidates.append(AICandidate(className: classNames[i], confidence: value))
             }
+        }
+        // softmax 概率和应 ≈ 1，偏差过大说明输出不是概率分布（模型/解析错位）
+        guard abs(sum - 1.0) < 0.1 else {
+            throw AIInferenceError.invalidOutput("分类概率和为 \(sum)，不是有效 softmax 分布")
         }
         return candidates.sorted { $0.confidence > $1.confidence }
     }
@@ -69,14 +88,30 @@ enum AIOutputParser {
         var norm: Float = 0
         for i in 0..<expectedDimension {
             let value = Float(truncating: array[[0, i] as [NSNumber]])
+            try requireFinite([Double(value)], context: "特征向量第 \(i) 维")
             vector[i] = value
             norm += value * value
         }
         norm = norm.squareRoot()
-        guard norm > 0 else {
-            throw AIInferenceError.invalidOutput("特征向量全零（模型输出异常）")
+        guard norm.isFinite, norm > 0 else {
+            throw AIInferenceError.invalidOutput("特征向量全零或数值溢出（模型输出异常）")
         }
         return vector.map { $0 / norm }
+    }
+}
+
+    /// 标签覆盖校验：模型自带标签必须覆盖规则集全部零件（否则模型与规则集版本不匹配，
+    /// 检测结果无法被规则引擎解释）。unknown 类建议存在但不强制。
+    static func verifyLabelCoverage(modelLabels: [String], requiredPartIDs: [String]) throws {
+        guard !modelLabels.isEmpty else {
+            throw AIInferenceError.invalidOutput("模型标签文件为空")
+        }
+        let missing = requiredPartIDs.filter { !modelLabels.contains($0) }
+        guard missing.isEmpty else {
+            throw AIInferenceError.invalidOutput(
+                "模型类别表与规则集不一致，缺少：\(missing.joined(separator: "、"))"
+            )
+        }
     }
 }
 

@@ -46,11 +46,16 @@ struct AIInstance: Equatable, Sendable {
     var embedding: [Float]?
 }
 
-/// 检测输出批次。
+/// 检测输出批次（含三段耗时：预处理/推理/后处理，自检与性能监控用）。
 struct AIDetectionResult: Equatable, Sendable {
     var instances: [AIInstance]
     var modelVersion: String
+    /// 预处理耗时（像素缓冲创建/裁剪），由调用方填写
+    var preprocessMs: Double
+    /// 模型推理耗时（model.prediction）
     var inferenceMs: Double
+    /// 后处理耗时（输出解析）
+    var postprocessMs: Double
 }
 
 /// 轮廓（局部特征-结构：Vision 实现，无需训练真实可用）。

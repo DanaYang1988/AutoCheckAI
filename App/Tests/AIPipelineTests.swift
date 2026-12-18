@@ -122,7 +122,9 @@ final class AIPipelineTests: XCTestCase {
                 )
             ],
             modelVersion: "part-detector-1.0.0",
-            inferenceMs: 42
+            preprocessMs: 5,
+            inferenceMs: 42,
+            postprocessMs: 1
         )
         let batch = AIAdapter.detectionBatch(from: result, modelVersion: "part-detector-1.0.0", isDemo: false)
         XCTAssertFalse(batch.isDemo)
@@ -167,5 +169,124 @@ final class AIPipelineTests: XCTestCase {
         XCTAssertFalse(report.testImagesAvailable)
         XCTAssertFalse(report.detectionRan)
         XCTAssertEqual(report.messageKey, "ai.selfTest.modelMissing")
+    }
+
+    // MARK: - 异常数值防护（NaN/Inf/负尺寸/空输出）
+
+    @MainActor
+    func testParseNMSRejectsNaNValues() throws {
+        let array = try MLMultiArray(shape: [1, 7], dataType: .double)
+        array[[0, 0] as [NSNumber]] = Double.nan // cx = NaN
+        array[[0, 4] as [NSNumber]] = 0.9
+        array[[0, 5] as [NSNumber]] = 0
+        array[[0, 6] as [NSNumber]] = 1
+        XCTAssertThrowsError(try AIOutputParser.parseNMSDetections(array: array, classNames: classNames))
+    }
+
+    @MainActor
+    func testParseNMSRejectsInfinityConfidence() throws {
+        let array = try MLMultiArray(shape: [1, 7], dataType: .double)
+        array[[0, 4] as [NSNumber]] = Double.infinity
+        array[[0, 5] as [NSNumber]] = 0
+        array[[0, 6] as [NSNumber]] = 1
+        XCTAssertThrowsError(try AIOutputParser.parseNMSDetections(array: array, classNames: classNames))
+    }
+
+    @MainActor
+    func testParseNMSRejectsNegativeSize() throws {
+        let array = try MLMultiArray(shape: [1, 7], dataType: .double)
+        array[[0, 0] as [NSNumber]] = 0.5
+        array[[0, 1] as [NSNumber]] = 0.5
+        array[[0, 2] as [NSNumber]] = -0.2 // 负宽
+        array[[0, 3] as [NSNumber]] = 0.2
+        array[[0, 4] as [NSNumber]] = 0.9
+        array[[0, 5] as [NSNumber]] = 0
+        array[[0, 6] as [NSNumber]] = 1
+        XCTAssertThrowsError(try AIOutputParser.parseNMSDetections(array: array, classNames: classNames))
+    }
+
+    @MainActor
+    func testParseNMSEmptyOutputReturnsEmpty() throws {
+        let array = try MLMultiArray(shape: [0, 7], dataType: .double)
+        let detections = try AIOutputParser.parseNMSDetections(array: array, classNames: classNames)
+        XCTAssertTrue(detections.isEmpty)
+    }
+
+    @MainActor
+    func testParseSoftmaxRejectsInvalidDistribution() throws {
+        // 概率和 5.0 ≠ 1 → 不是有效 softmax 分布，拒绝
+        let array = try MLMultiArray(shape: [1, 3], dataType: .double)
+        array[[0, 0] as [NSNumber]] = 3.0
+        array[[0, 1] as [NSNumber]] = 1.5
+        array[[0, 2] as [NSNumber]] = 0.5
+        XCTAssertThrowsError(try AIOutputParser.parseSoftmaxCandidates(array: array, classNames: classNames))
+    }
+
+    @MainActor
+    func testParseEmbeddingRejectsNaN() throws {
+        let array = try MLMultiArray(shape: [1, 512], dataType: .double)
+        array[[0, 0] as [NSNumber]] = Double.nan
+        XCTAssertThrowsError(try AIOutputParser.parseEmbedding(array: array))
+    }
+
+    // MARK: - 标签覆盖校验（模型与规则集版本一致性）
+
+    @MainActor
+    func testLabelCoveragePassesWhenAllPartsPresent() throws {
+        let modelLabels = ["BJ7-HINGE-L", "BJ7-HINGE-R", "BJ7-CLIP", "BJ7-SENSOR", "unknown"]
+        try AIOutputParser.verifyLabelCoverage(modelLabels: modelLabels, requiredPartIDs: ["BJ7-HINGE-L", "BJ7-CLIP"])
+    }
+
+    @MainActor
+    func testLabelCoverageRejectsMissingPart() {
+        let modelLabels = ["BJ7-HINGE-L", "unknown"]
+        XCTAssertThrowsError(
+            try AIOutputParser.verifyLabelCoverage(modelLabels: modelLabels, requiredPartIDs: ["BJ7-HINGE-L", "BJ7-SENSOR"])
+        )
+    }
+
+    @MainActor
+    func testLabelCoverageRejectsEmptyLabels() {
+        XCTAssertThrowsError(
+            try AIOutputParser.verifyLabelCoverage(modelLabels: [], requiredPartIDs: ["BJ7-HINGE-L"])
+        )
+    }
+
+    // MARK: - 协议能力边界（不支持的能力明确报错，绝不静默）
+
+    @MainActor
+    func testProtocolCapabilityDefaultsThrowUnsupported() async {
+        // 仅检测能力的服务：分类/特征/轮廓必须明确抛错
+        let service = DetectOnlyStub()
+        do {
+            _ = try await service.classify(crop: TestFixturesPixelBuffers.placeholder())
+            XCTFail("应抛 capabilityUnsupported")
+        } catch let error as AIInferenceError {
+            guard case .capabilityUnsupported = error else {
+                return XCTFail("应为 capabilityUnsupported，实际 \(error)")
+            }
+        } catch {
+            XCTFail("异常类型不符：\(error)")
+        }
+    }
+}
+
+/// 仅声明检测能力的桩服务（协议边界测试用）。
+struct DetectOnlyStub: AIInferenceService {
+    let serviceID = "stub"
+    let modelVersion = "stub-1.0.0"
+    var capabilities: AICapabilities { [.detection] }
+
+    func detect(in pixelBuffer: CVPixelBuffer) async throws -> AIDetectionResult {
+        AIDetectionResult(instances: [], modelVersion: modelVersion, preprocessMs: 0, inferenceMs: 0, postprocessMs: 0)
+    }
+}
+
+/// 测试用像素缓冲（1×1 空图像即可，协议边界测试不实际推理）。
+enum TestFixturesPixelBuffers {
+    static func placeholder() -> CVPixelBuffer {
+        var buffer: CVPixelBuffer?
+        CVPixelBufferCreate(kCFAllocatorDefault, 1, 1, kCVPixelFormatType_32BGRA, nil, &buffer)
+        return buffer!
     }
 }

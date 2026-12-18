@@ -64,10 +64,20 @@ struct PhotoPreviewView: View {
             get: { flow.errorMessageKey != nil },
             set: { if !$0 { flow.errorMessageKey = nil } }
         )) {
-            Button("common.ok", role: .cancel) { flow.errorMessageKey = nil }
+            Button("common.ok", role: .cancel) {
+                flow.errorMessageKey = nil
+                flow.errorDetail = nil
+            }
         } message: {
             if let key = flow.errorMessageKey {
-                Text(LocalizedStringKey(key))
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(LocalizedStringKey(key))
+                    if let detail = flow.errorDetail {
+                        Text(detail)
+                            .font(.caption2)
+                            .foregroundStyle(.secondary)
+                    }
+                }
             }
         }
     }

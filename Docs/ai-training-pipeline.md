@@ -28,41 +28,60 @@ App 端解析器（`AIOutputParser`）严格按本规范实现，输出不符即
 
 轮廓/结构类局部特征不需要训练：App 用 Vision `VNDetectContoursRequest`（已实现）。
 
-## 3. 输入规范
+## 3. 输入与预处理规范（三套，App/训练侧共用契约）
 
-### 检测 / 分割模型
-- 输入名：**`image`**；尺寸 **640×640**；格式 RGB
-- 归一化：**像素 ÷ 255**（scale=1/255，无 mean/std 偏移）——由 coremltools 写进模型预处理层，App 只负责尺寸与像素格式
-- 图像布局：NHWC 或 NCHW 均可（coremltools 自动处理）
+**职责划分（固定）**：App 负责 resize（等比例填充到目标尺寸）+ 像素布局（RGB）；
+**归一化全部由模型内预处理层执行**（coremltools 写入），App 不做数值归一化。
 
-### 分类 / 特征模型
-- 输入名：**`image`**；尺寸 **224×224**；RGB
-- 归一化：**ImageNet 惯例** mean=[0.485,0.456,0.406]、std=[0.229,0.224,0.225]（coremltools 写入预处理）
-- App 侧 `ImageUtils.crop` 输出裁剪图（含坐标原点换算）
+| 模型 | 输入名 | 尺寸 | 像素布局 | 归一化（模型内） |
+|---|---|---|---|---|
+| part-detector / part-segmenter | `image` | 640×640 | RGB | scale = 1/255，无 mean/std |
+| part-classifier | `image` | 224×224 | RGB | mean=[0.485,0.456,0.406]、std=[0.229,0.224,0.225]（ImageNet 惯例） |
+| part-embedding | `image` | 224×224 | RGB | 同分类（ImageNet 惯例） |
+
+- 分类/特征输入来自 `ImageUtils.crop`：检测框（左上原点归一化）→ 裁剪 → 224×224（内部完成坐标原点换算）
+- 预处理耗时（resize/裁剪/像素缓冲创建）与推理、后处理耗时分别计时，自检页三段展示
 
 ## 4. 输出规范（App 解析器契约）
 
-### 检测：内置 NMS 输出
-- 输出名：**`coordinates`**，形状 **[N, 7]**（coremltools `nms` 构建）
-- 每行 = `[cx, cy, w, h, confidence, classIndex, 1]`
-  - cx/cy/w/h：**归一化 [0,1]，左上原点**（YOLO 约定，与 App 内 BoundingBox 一致）
-  - 末位为 NMS 占位（恒 1）
-- 置信度阈值 0.25（解析器默认；低于此值丢弃）
+> **契约总则**：App 解析器（`AIOutputParser`）严格按本节实现——形状不符、NaN/Inf、
+> 负尺寸、越界类别、概率和异常一律抛 `invalidOutput`，**绝不猜测解析**。
+
+### 检测：内置 NMS 输出（NMS 在模型内执行）
+
+- **NMS 执行位置：模型内部**（coremltools `nms` 构建写进模型），App 不做 NMS
+- 输出名：**`coordinates`**，形状 **[N, 7]**
+- 七字段契约（每行）：`[cx, cy, w, h, confidence, classIndex, 1]`
+
+| # | 字段 | 含义 | 约束 |
+|---|---|---|---|
+| 0 | cx | 框中心 x | 归一化 [0,1]，**左上原点**（与 App BoundingBox 一致） |
+| 1 | cy | 框中心 y | 同上 |
+| 2 | w | 框宽 | 归一化 ≥ 0 |
+| 3 | h | 框高 | 归一化 ≥ 0 |
+| 4 | confidence | 置信度 | [0,1]，< 0.25 由解析器丢弃 |
+| 5 | classIndex | 类别索引 | [0, C)，越界抛错 |
+| 6 | NMS 占位 | 恒 1 | 保留位，不参与解析 |
+
+- 解析器把 cx/cy/wh 转为左上原点 xywh 框（`AIAdapter` 再转 Core BoundingBox，越界钳制）
 
 ### 分类：softmax 概率
 - 输出名：**`probs`**，形状 **[1, C]**，模型内已做 softmax
-- 解析器输出按置信度降序的候选（即"型号候选 top-K"）
+- 解析器校验：数值有限、概率和 ∈ [0.9, 1.1]；输出按置信度降序的候选（即"型号候选 top-K"）
 
 ### 特征：L2 归一化向量
 - 输出名：**`embedding`**，形状 **[1, 512]**
-- 解析器做 L2 归一化；相似度 = 点积（cosine）
+- 解析器校验：数值有限、范数 > 0；做 L2 归一化；相似度 = 点积（cosine）
 - 检索库：每零件标准照的 512 维向量（阶段三采集时生成，存 SQLite/JSON）
 
 ## 5. 类别标签规范
 
 - **类别名 = PartID 字符串**（如 `BJ7-HINGE-L`），与规则集 `AssemblyRuleSet.expectations` 完全一致
 - 追加保留类 **`unknown`**：训练时用"无关物体/背景框"作为 unknown 类正样本
-- 拒识语义：unknown 类或低置信实例进入规则引擎的外来件逻辑（wrongPart/extraPart），识别层不擅自丢弃
+- **标签文件契约**：模型随包附带 `Models/{name}-labels.txt`（每行一个类别名，顺序与
+  classIndex 一致）。App 加载模型时以该文件为准，并校验**规则集全部零件均被覆盖**
+  （缺失即报"模型类别表与规则集不一致"）——防止模型与规则集版本错位
+- 拒识语义：unknown 类或低置信实例原样透传到规则引擎的外来件逻辑（wrongPart/extraPart），识别层不擅自丢弃
 
 ## 6. coremltools 导出示例（检测）
 

@@ -27,6 +27,8 @@ final class InspectionFlowModel {
     var isProcessing = false
     /// 用户可见错误 key（xcstrings）
     var errorMessageKey: String?
+    /// 错误详情（补充技术信息，如模型输出异常的具体字段）
+    var errorDetail: String?
 
     /// 开始新一轮检测
     func reset() {
@@ -79,6 +81,8 @@ final class InspectionFlowModel {
         let entities = try context.fetch(FetchDescriptor<MLModelInfoEntity>())
         let registry = ModelRegistry.shared
 
+        // 预处理（像素缓冲创建）单独计时，填入结果供自检/性能监控
+        let preStart = CFAbsoluteTimeGetCurrent()
         guard let cgImage = image.cgImage,
               let pixels = ImageUtils.pixelBuffer(
                 from: cgImage,
@@ -87,13 +91,22 @@ final class InspectionFlowModel {
               ) else {
             throw AIInferenceError.inferenceFailed("图像转像素缓冲失败")
         }
+        let preprocessMs = (CFAbsoluteTimeGetCurrent() - preStart) * 1000
 
-        // 类别表 = 规则集零件清单（与规则引擎 PartID 一致）+ unknown 拒识类
+        // 类别表 = 规则集零件清单（与规则引擎 PartID 一致）+ unknown 拒识类；
+        // 模型自带标签文件时以它为准并校验覆盖（见 CoreMLDetector.init）
         var classNames = ruleSet.expectations.map { $0.partID.rawValue }
         classNames.append("unknown")
         let detectorBundle = try registry.load(named: AIModelCatalog.detectorName, entities: entities)
         let detector = try CoreMLDetector(bundle: detectorBundle, classNames: classNames)
         var result = try await detector.detect(in: pixels)
+        result = AIDetectionResult(
+            instances: result.instances,
+            modelVersion: result.modelVersion,
+            preprocessMs: preprocessMs,
+            inferenceMs: result.inferenceMs,
+            postprocessMs: result.postprocessMs
+        )
 
         // 细分类（能力可选）：逐实例裁剪分类，更新型号候选（top-K）
         if let classifierBundle = try? registry.load(named: AIModelCatalog.classifierName, entities: entities) {
@@ -105,7 +118,13 @@ final class InspectionFlowModel {
                     instances[index].candidates = refined
                 }
             }
-            result = AIDetectionResult(instances: instances, modelVersion: result.modelVersion, inferenceMs: result.inferenceMs)
+            result = AIDetectionResult(
+                instances: instances,
+                modelVersion: result.modelVersion,
+                preprocessMs: result.preprocessMs,
+                inferenceMs: result.inferenceMs,
+                postprocessMs: result.postprocessMs
+            )
         }
 
         return AIAdapter.detectionBatch(from: result, modelVersion: detectorBundle.version, isDemo: false)
@@ -120,6 +139,18 @@ final class InspectionFlowModel {
             "error.modelLoadFailed"
         case .capabilityUnsupported, .inferenceFailed, .invalidOutput:
             "error.detectionFailed"
+        }
+    }
+
+    /// 技术细节（附在文案下方，帮助定位契约/文件问题）
+    private static func detailText(for error: AIInferenceError) -> String {
+        switch error {
+        case .modelNotInstalled(let name):
+            "model: \(name)"
+        case .modelLoadFailed(let name, let reason):
+            "model: \(name) — \(reason)"
+        case .capabilityUnsupported(let message), .inferenceFailed(let message), .invalidOutput(let message):
+            message
         }
     }
 
@@ -148,11 +179,13 @@ final class InspectionFlowModel {
             }
         } else {
             // 真实模型分支（阶段二）：检测 → 细分类 → 适配 → 规则引擎。
-            // 模型未接入时抛明确错误提示，绝不回退为模拟数据冒充真实识别。
+            // 模型未接入/加载失败/契约不匹配时抛明确错误提示（含技术细节），
+            // 绝不回退为模拟数据冒充真实识别。
             do {
                 batch = try await runRealInference(image: image, ruleSet: ruleSet, context: context)
             } catch let error as AIInferenceError {
                 errorMessageKey = Self.messageKey(for: error)
+                errorDetail = Self.detailText(for: error)
                 return
             } catch {
                 errorMessageKey = "error.detectionFailed"

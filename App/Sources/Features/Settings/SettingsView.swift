@@ -89,10 +89,20 @@ private struct SelfTestRow: View {
                     Spacer()
                 }
             }
-            if report.detectionRan, let ms = report.inferenceMs {
-                Text("ai.selfTest.latency \(Int(ms))")
-                    .font(.caption2)
-                    .foregroundStyle(.secondary)
+            if report.detectionRan {
+                HStack(spacing: 12) {
+                    if let ms = report.preprocessMs {
+                        Text("ai.selfTest.timing.preprocess \(Int(ms))")
+                    }
+                    if let ms = report.inferenceMs {
+                        Text("ai.selfTest.timing.inference \(Int(ms))")
+                    }
+                    if let ms = report.postprocessMs {
+                        Text("ai.selfTest.timing.postprocess \(Int(ms))")
+                    }
+                }
+                .font(.caption2)
+                .foregroundStyle(.secondary)
             }
         }
         .padding(.vertical, 4)

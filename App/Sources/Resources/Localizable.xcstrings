@@ -805,10 +805,22 @@
         "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "未配置测试图片——请放入 SeedData/TestImages/" } }
       }
     },
-    "ai.selfTest.latency" : {
+    "ai.selfTest.timing.preprocess" : {
       "localizations" : {
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "Inference: %lld ms" } },
-        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "推理耗时：%lld 毫秒" } }
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Pre: %lldms" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "预处理 %lldms" } }
+      }
+    },
+    "ai.selfTest.timing.inference" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Infer: %lldms" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "推理 %lldms" } }
+      }
+    },
+    "ai.selfTest.timing.postprocess" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Post: %lldms" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "后处理 %lldms" } }
       }
     },
     "error.modelLoadFailed" : {

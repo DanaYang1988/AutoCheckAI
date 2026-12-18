@@ -2,7 +2,7 @@ import CoreML
 import Foundation
 import UIKit
 
-/// 模型自检报告。
+/// 模型自检报告（三段耗时分别记录：预处理/推理/后处理）。
 struct AISelfTestReport: Sendable {
     /// 目录模型 → 是否加载成功
     var modelStatus: [String: Bool]
@@ -10,7 +10,9 @@ struct AISelfTestReport: Sendable {
     var testImagesAvailable: Bool
     /// 是否实际执行了检测推理
     var detectionRan: Bool
+    var preprocessMs: Double?
     var inferenceMs: Double?
+    var postprocessMs: Double?
     /// 结论 messageKey（xcstrings）
     var messageKey: String
 }
@@ -37,14 +39,20 @@ enum AIInferenceSelfTest {
         let imageOK = testImage != nil
 
         var ran = false
-        var elapsed: Double?
+        var preprocessMs: Double?
+        var inferenceMs: Double?
+        var postprocessMs: Double?
         if detectorOK, imageOK, let image = testImage {
             do {
                 let bundle = try ModelRegistry.shared.load(named: AIModelCatalog.detectorName, entities: entities)
                 let detector = try CoreMLDetector(bundle: bundle, classNames: classNames)
+                // 预处理耗时：测试图片加载 + 像素缓冲创建在调用方计时
+                let preStart = CFAbsoluteTimeGetCurrent()
                 let result = try await detector.detect(in: image)
+                preprocessMs = (CFAbsoluteTimeGetCurrent() - preStart) * 1000
                 ran = true
-                elapsed = result.inferenceMs
+                inferenceMs = result.inferenceMs
+                postprocessMs = result.postprocessMs
             } catch {
                 ran = false
             }
@@ -63,7 +71,9 @@ enum AIInferenceSelfTest {
             modelStatus: status,
             testImagesAvailable: imageOK,
             detectionRan: ran,
-            inferenceMs: elapsed,
+            preprocessMs: preprocessMs,
+            inferenceMs: inferenceMs,
+            postprocessMs: postprocessMs,
             messageKey: messageKey
         )
     }
