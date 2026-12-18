@@ -19,7 +19,7 @@ jobs:
       - name: Install ultralytics
         run: pip install -q ultralytics
 
-      - name: Export Core ML (contract: nms built-in, 640, int8)
+      - name: "Export Core ML (contract: nms built-in, 640, int8)"
         run: |
           python - << 'EOF'
           from ultralytics import YOLO
