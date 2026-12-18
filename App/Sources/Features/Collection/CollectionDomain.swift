@@ -118,12 +118,35 @@ enum CollectionQualityMapper {
     }
 
     /// 是否可进入正式训练数据集：
-    /// 质量达标 + 真实设备采集 + 非重复图片——三个条件缺一不可。
+    /// 质量达标 + 非重复 + 来源合规——三个条件缺一不可。
+    /// 来源合规 = 设备直采（device），或相册导入但用户明确确认为真实现场照片
+    /// （imported + sourceConfirmed）。来源记录始终保留，绝不把导入伪装成直采。
     static func isExportable(
         qualityRaw: String,
         source: CaptureSource,
-        isDuplicate: Bool
+        isDuplicate: Bool,
+        sourceConfirmed: Bool = false
     ) -> Bool {
-        qualityRaw == "pass" && source == .device && !isDuplicate
+        guard qualityRaw == "pass", !isDuplicate else { return false }
+        switch source {
+        case .device:
+            return true
+        case .imported:
+            return sourceConfirmed
+        }
+    }
+}
+
+/// 采集文件路径约定（存储与导出共用）。
+enum CollectionPaths {
+    static var documentsURL: URL {
+        FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
+    }
+
+    /// 某批次的导出目录（Documents/Exports/{batchID}）。
+    /// 批次删除绝不触碰此目录——已导出的 ZIP 不因原始数据删除而消失。
+    static func exportsDirectory(batchID: String) -> URL {
+        documentsURL.appendingPathComponent("Exports", isDirectory: true)
+            .appendingPathComponent(batchID, isDirectory: true)
     }
 }

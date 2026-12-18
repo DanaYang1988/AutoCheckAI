@@ -14,4 +14,6 @@ enum WorkbenchRoute: Hashable {
     case vehicleManagement
     case partsLibrary
     case history
+    // 数据采集（阶段三 A）
+    case collection
 }

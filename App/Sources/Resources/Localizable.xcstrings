@@ -828,6 +828,324 @@
         "en" : { "stringUnit" : { "state" : "translated", "value" : "Model file missing or corrupted. Check Settings > Model Versions." } },
         "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "模型文件缺失或损坏。请检查 设置 > 模型版本。" } }
       }
+    },
+    "dashboard.collection" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Data Collection" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "数据采集" } }
+      }
+    },
+    "collection.home" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Collection" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "采集批次" } }
+      }
+    },
+    "collection.newBatch" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "New Batch" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "新建批次" } }
+      }
+    },
+    "collection.batchName" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Batch Name" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "批次名称" } }
+      }
+    },
+    "collection.vehicle" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Vehicle" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "车型" } }
+      }
+    },
+    "collection.noBatches" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "No batches yet" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "暂无批次" } }
+      }
+    },
+    "collection.homeFooter" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Deleting a batch cascades to its image records; exported ZIP files are kept." } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "批次删除会级联删除图片记录；已导出的 ZIP 不会删除。" } }
+      }
+    },
+    "collection.batchCounts" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "%lld images · %lld pass · %lld fail" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "%lld 张 · 合格 %lld · 不合格 %lld" } }
+      }
+    },
+    "collection.exportedBadge" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Exported" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "已导出" } }
+      }
+    },
+    "collection.deleteBatch" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Delete Batch" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "删除批次" } }
+      }
+    },
+    "collection.deleteBatchMessage" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Will delete %lld images and their records." } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "将删除 %lld 张图片及其记录。" } }
+      }
+    },
+    "collection.deleteBatchExportsKept" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "This batch has exports; ZIP files will be kept." } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "该批次已有导出，ZIP 文件将保留。" } }
+      }
+    },
+    "collection.browse" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Browse" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "浏览图片" } }
+      }
+    },
+    "collection.part" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Part" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "零件" } }
+      }
+    },
+    "collection.partPlaceholder" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Select part" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "选择零件" } }
+      }
+    },
+    "collection.sampleID" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Sample ID" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "实物样本编号" } }
+      }
+    },
+    "collection.samplePlaceholder" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Enter or pick existing ID" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "输入或点选已有编号" } }
+      }
+    },
+    "collection.angle" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Angle" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "视角" } }
+      }
+    },
+    "collection.angle.front" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Front" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "正面" } }
+      }
+    },
+    "collection.angle.back" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Back" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "背面" } }
+      }
+    },
+    "collection.angle.left" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Left" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "左侧" } }
+      }
+    },
+    "collection.angle.right" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Right" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "右侧" } }
+      }
+    },
+    "collection.angle.oblique" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Oblique" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "斜面" } }
+      }
+    },
+    "collection.lighting" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Lighting" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "光照" } }
+      }
+    },
+    "collection.lighting.indoorLED" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Indoor LED" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "室内 LED" } }
+      }
+    },
+    "collection.lighting.indoorFluorescent" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Indoor Fluorescent" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "室内荧光灯" } }
+      }
+    },
+    "collection.lighting.outdoorSun" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Outdoor Sun" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "室外日光" } }
+      }
+    },
+    "collection.lighting.outdoorCloud" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Outdoor Cloudy" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "室外阴天" } }
+      }
+    },
+    "collection.sourceConfirm" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Confirm as real on-site photo (source stays “imported”)" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "确认为真实现场照片（来源记录保留为“相册导入”）" } }
+      }
+    },
+    "collection.qualityPass" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Quality passed" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "质量合格" } }
+      }
+    },
+    "collection.qualityFail" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Quality failed: %@" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "质量不合格：%@" } }
+      }
+    },
+    "collection.duplicate" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Duplicate" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "疑似重复" } }
+      }
+    },
+    "collection.duplicateShort" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Dup" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "重复" } }
+      }
+    },
+    "collection.importedShort" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Imp" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "导入" } }
+      }
+    },
+    "collection.allParts" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "All parts" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "全部零件" } }
+      }
+    },
+    "collection.allAngles" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "All angles" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "全部角度" } }
+      }
+    },
+    "collection.filterQuality" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Quality" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "质量" } }
+      }
+    },
+    "collection.qualityAll" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "All" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "全部" } }
+      }
+    },
+    "collection.qualityPassOnly" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Pass only" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "仅合格" } }
+      }
+    },
+    "collection.qualityFailOnly" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Fail only" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "仅不合格" } }
+      }
+    },
+    "collection.noImages" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "No images" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "暂无图片" } }
+      }
+    },
+    "collection.deleteImage" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Delete Image" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "删除图片" } }
+      }
+    },
+    "collection.deleteImageMessage" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "This cannot be undone. Delete the image and its record?" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "删除后不可恢复，确认删除该图片及其记录？" } }
+      }
+    },
+    "collection.capturedAt" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Captured at" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "拍摄时间" } }
+      }
+    },
+    "collection.quality" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Quality" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "质量" } }
+      }
+    },
+    "collection.source" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Source" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "来源" } }
+      }
+    },
+    "collection.sharpness" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Sharpness" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "清晰度" } }
+      }
+    },
+    "collection.batch" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Batch" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "批次" } }
+      }
+    },
+    "collection.imagePath" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Path" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "路径" } }
+      }
+    },
+    "collection.duplicateOf" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Duplicate of" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "重复于" } }
+      }
+    },
+    "collection.shutter" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Shoot" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "拍摄" } }
+      }
+    },
+    "common.close" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Close" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "关闭" } }
+      }
+    },
+    "common.cancel" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Cancel" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "取消" } }
+      }
     }
   },
   "version" : "1.0"

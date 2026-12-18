@@ -84,10 +84,18 @@ final class CollectionTests: XCTestCase {
     func testExportableRequiresAllThreeConditions() {
         // 质量达标 + device 来源 + 非重复 → 可导出
         XCTAssertTrue(CollectionQualityMapper.isExportable(qualityRaw: "pass", source: .device, isDuplicate: false))
-        // 三个条件任一不满足 → 不可导出（Demo/导入/模糊/重复一律拒绝）
+        // 三个条件任一不满足 → 不可导出（模糊/重复/导入未确认一律拒绝）
         XCTAssertFalse(CollectionQualityMapper.isExportable(qualityRaw: "fail:blur", source: .device, isDuplicate: false))
         XCTAssertFalse(CollectionQualityMapper.isExportable(qualityRaw: "pass", source: .imported, isDuplicate: false))
         XCTAssertFalse(CollectionQualityMapper.isExportable(qualityRaw: "pass", source: .device, isDuplicate: true))
+        // 相册导入 + 用户明确确认为真实现场照片 → 可导出（来源记录仍保留 imported，不伪装直采）
+        XCTAssertTrue(CollectionQualityMapper.isExportable(
+            qualityRaw: "pass", source: .imported, isDuplicate: false, sourceConfirmed: true
+        ))
+        // 导入即使确认，质量不合格或重复仍拒绝
+        XCTAssertFalse(CollectionQualityMapper.isExportable(
+            qualityRaw: "fail:blur", source: .imported, isDuplicate: false, sourceConfirmed: true
+        ))
     }
 
     // MARK: - SHA-256（已知向量）
@@ -255,6 +263,160 @@ final class CollectionTests: XCTestCase {
         XCTAssertTrue(verification.exists)
         XCTAssertFalse(verification.hashMatches, "哈希不匹配必须被发现（导出完整性检查依据）")
         try store.deleteFile(relativePath: path)
+    }
+
+    // MARK: - 保存管线（CollectionCaptureSaver）
+
+    @MainActor
+    private func makeSaverInput(data: Data = Data([0xDE, 0xAD, 0xBE, 0xEF]), quality: String = "pass") -> CollectionCaptureSaver.Input {
+        CollectionCaptureSaver.Input(
+            imageData: data,
+            partIDRaw: "BJ7-HINGE-L",
+            physicalSampleID: "SAMPLE-001",
+            vehicleModelCode: "BJ7",
+            batchID: "B-TEST",
+            viewAngle: .front,
+            lighting: .indoorLED,
+            capturedAt: Date(timeIntervalSince1970: 1_700_000_000),
+            qualityRaw: quality,
+            sharpnessScore: 200,
+            sourceRaw: "device",
+            sourceConfirmed: false
+        )
+    }
+
+    @MainActor
+    func testSaverPersistsCompleteMetadataAndFile() throws {
+        let container = try makeInMemoryContainer()
+        let context = container.mainContext
+        // 批次先建好
+        context.insert(CaptureBatchEntity(batchID: "B-TEST", name: "t", vehicleModelCode: "BJ7"))
+        try context.save()
+
+        let entity = try CollectionCaptureSaver.save(makeSaverInput(), context: context)
+        defer { try? CollectionImageStore.shared.deleteFile(relativePath: entity.imageRelativePath) }
+
+        // 实体字段
+        XCTAssertEqual(entity.partIDRaw, "BJ7-HINGE-L")
+        XCTAssertEqual(entity.physicalSampleID, "SAMPLE-001")
+        XCTAssertEqual(entity.viewAngleRaw, "front")
+        XCTAssertEqual(entity.lightingConditionRaw, "indoorLED")
+        XCTAssertEqual(entity.batchID, "B-TEST")
+        XCTAssertEqual(entity.sourceRaw, "device")
+        XCTAssertTrue(entity.isExportable)
+        // 文件与哈希
+        let verification = CollectionImageStore.shared.verifyFile(
+            relativePath: entity.imageRelativePath,
+            expectedSHA256: entity.sha256Hex
+        )
+        XCTAssertTrue(verification.exists)
+        XCTAssertEqual(verification.size, 4)
+        XCTAssertTrue(verification.hashMatches)
+    }
+
+    @MainActor
+    func testSaverMarksDuplicateAndExcludesFromExport() throws {
+        let container = try makeInMemoryContainer()
+        let context = container.mainContext
+        context.insert(CaptureBatchEntity(batchID: "B-TEST", name: "t", vehicleModelCode: "BJ7"))
+        try context.save()
+
+        let first = try CollectionCaptureSaver.save(makeSaverInput(), context: context)
+        let second = try CollectionCaptureSaver.save(makeSaverInput(), context: context)
+        defer {
+            try? CollectionImageStore.shared.deleteFile(relativePath: first.imageRelativePath)
+            try? CollectionImageStore.shared.deleteFile(relativePath: second.imageRelativePath)
+        }
+
+        XCTAssertFalse(first.isDuplicate)
+        XCTAssertTrue(second.isDuplicate, "同哈希同批次第二张必须标记为重复")
+        XCTAssertEqual(second.duplicateOfImageID, first.imageID)
+        XCTAssertFalse(second.isExportable, "重复图片不得进入正式训练集")
+        XCTAssertTrue(first.isExportable)
+    }
+
+    @MainActor
+    func testSaverRejectsInvalidFieldsWithoutWritingFile() throws {
+        let container = try makeInMemoryContainer()
+        let context = container.mainContext
+        context.insert(CaptureBatchEntity(batchID: "B-TEST", name: "t", vehicleModelCode: "BJ7"))
+        try context.save()
+
+        var input = makeSaverInput()
+        input.partIDRaw = "" // 非法字段
+        XCTAssertThrowsError(try CollectionCaptureSaver.save(input, context: context))
+        // 校验在落盘之前 → 无新文件产生（库中仍为空）
+        XCTAssertEqual(try context.fetchCount(FetchDescriptor<CaptureImageEntity>()), 0)
+    }
+
+    @MainActor
+    func testSaverImportedSourceKeepsRecordAndRespectsConfirmation() throws {
+        let container = try makeInMemoryContainer()
+        let context = container.mainContext
+        context.insert(CaptureBatchEntity(batchID: "B-TEST", name: "t", vehicleModelCode: "BJ7"))
+        try context.save()
+
+        // 导入 + 未确认 → 来源记录保留 imported，不进正式集
+        var importedInput = makeSaverInput()
+        importedInput.sourceRaw = "imported"
+        importedInput.sourceConfirmed = false
+        let unconfirmed = try CollectionCaptureSaver.save(importedInput, context: context)
+        XCTAssertEqual(unconfirmed.sourceRaw, "imported", "来源记录必须保留，不伪装成直采")
+        XCTAssertFalse(unconfirmed.isExportable)
+
+        // 导入 + 明确确认 → 可导出，来源记录仍是 imported
+        var confirmedInput = makeSaverInput(data: Data([0x01, 0x02]))
+        confirmedInput.sourceRaw = "imported"
+        confirmedInput.sourceConfirmed = true
+        let confirmed = try CollectionCaptureSaver.save(confirmedInput, context: context)
+        defer {
+            try? CollectionImageStore.shared.deleteFile(relativePath: unconfirmed.imageRelativePath)
+            try? CollectionImageStore.shared.deleteFile(relativePath: confirmed.imageRelativePath)
+        }
+        XCTAssertEqual(confirmed.sourceRaw, "imported")
+        XCTAssertTrue(confirmed.isExportable)
+    }
+
+    // MARK: - 批次安全删除
+
+    @MainActor
+    func testBatchDeleterRemovesEntitiesAndFilesButKeepsExports() throws {
+        let container = try makeInMemoryContainer()
+        let context = container.mainContext
+        let batch = CaptureBatchEntity(batchID: "B-DEL", name: "del", vehicleModelCode: "BJ7")
+        context.insert(batch)
+        try context.save()
+
+        // 两张真实落盘图片
+        let first = try CollectionCaptureSaver.save(makeSaverInput(), context: context)
+        let second = try CollectionCaptureSaver.save(
+            makeSaverInput(data: Data([0x11, 0x22])), context: context
+        )
+        first.batch = batch
+        second.batch = batch
+        batch.images.append(contentsOf: [first, second])
+        try context.save()
+
+        // 伪造导出目录（删除批次后必须原样保留）
+        let exportDir = CollectionPaths.exportsDirectory(batchID: "B-DEL")
+        try FileManager.default.createDirectory(at: exportDir, withIntermediateDirectories: true)
+        FileManager.default.createFile(atPath: exportDir.appendingPathComponent("dataset.zip").path, contents: Data([0x50, 0x4B]))
+        defer { try? FileManager.default.removeItem(at: exportDir) }
+
+        let result = CollectionBatchDeleter.delete(batch: batch, context: context)
+
+        XCTAssertEqual(result.deletedImageFiles, 2)
+        XCTAssertTrue(result.hasExports)
+        // 实体级联删除
+        XCTAssertEqual(try context.fetchCount(FetchDescriptor<CaptureBatchEntity>()), 0)
+        XCTAssertEqual(try context.fetchCount(FetchDescriptor<CaptureImageEntity>()), 0)
+        // 图片文件已删
+        XCTAssertFalse(CollectionImageStore.shared.verifyFile(
+            relativePath: first.imageRelativePath, expectedSHA256: first.sha256Hex
+        ).exists)
+        // 导出 ZIP 原样保留
+        XCTAssertTrue(FileManager.default.fileExists(atPath: exportDir.appendingPathComponent("dataset.zip").path),
+                      "已导出的 ZIP 不得因批次删除而消失")
     }
 }
 

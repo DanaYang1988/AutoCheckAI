@@ -9,6 +9,9 @@ struct WorkbenchView: View {
     @Query(sort: \VehicleModelEntity.code) private var vehicles: [VehicleModelEntity]
     @Query(sort: \PartEntity.partIDRaw) private var parts: [PartEntity]
     @Query(sort: \InspectionRecordEntity.createdAt, order: .reverse) private var records: [InspectionRecordEntity]
+    @Query private var collectionImages: [CaptureImageEntity]
+
+    private var collectionImageCount: Int { collectionImages.count }
 
     @State private var path: [WorkbenchRoute] = []
     @State private var flow = InspectionFlowModel()
@@ -129,6 +132,14 @@ struct WorkbenchView: View {
             ) {
                 path.append(.history)
             }
+
+            DashboardEntry(
+                title: "dashboard.collection",
+                systemImage: "tray.full",
+                count: collectionImageCount
+            ) {
+                path.append(.collection)
+            }
         }
         .padding(.horizontal)
     }
@@ -196,6 +207,9 @@ struct WorkbenchView: View {
 
         case .history:
             HistoryListView()
+
+        case .collection:
+            CollectionHomeView()
         }
     }
 
