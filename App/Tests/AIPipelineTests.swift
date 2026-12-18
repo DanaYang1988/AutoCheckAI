@@ -176,7 +176,7 @@ final class AIPipelineTests: XCTestCase {
     @MainActor
     func testParseNMSRejectsNaNValues() throws {
         let array = try MLMultiArray(shape: [1, 7], dataType: .double)
-        array[[0, 0] as [NSNumber]] = Double.nan // cx = NaN
+        array[[0, 0] as [NSNumber]] = NSNumber(value: Double.nan) // cx = NaN
         array[[0, 4] as [NSNumber]] = 0.9
         array[[0, 5] as [NSNumber]] = 0
         array[[0, 6] as [NSNumber]] = 1
@@ -186,7 +186,7 @@ final class AIPipelineTests: XCTestCase {
     @MainActor
     func testParseNMSRejectsInfinityConfidence() throws {
         let array = try MLMultiArray(shape: [1, 7], dataType: .double)
-        array[[0, 4] as [NSNumber]] = Double.infinity
+        array[[0, 4] as [NSNumber]] = NSNumber(value: Double.infinity)
         array[[0, 5] as [NSNumber]] = 0
         array[[0, 6] as [NSNumber]] = 1
         XCTAssertThrowsError(try AIOutputParser.parseNMSDetections(array: array, classNames: classNames))
@@ -225,7 +225,7 @@ final class AIPipelineTests: XCTestCase {
     @MainActor
     func testParseEmbeddingRejectsNaN() throws {
         let array = try MLMultiArray(shape: [1, 512], dataType: .double)
-        array[[0, 0] as [NSNumber]] = Double.nan
+        array[[0, 0] as [NSNumber]] = NSNumber(value: Double.nan)
         XCTAssertThrowsError(try AIOutputParser.parseEmbedding(array: array))
     }
 
