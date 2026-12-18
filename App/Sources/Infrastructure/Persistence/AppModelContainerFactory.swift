@@ -15,14 +15,18 @@ extension Logger {
 /// - 明确记录日志（error 级），并由 UI 提示"数据不会持久保存"（RootTabView 横幅）
 /// - 只有磁盘与内存容器都失败才终止（真正不可恢复）
 enum AppModelContainerFactory {
-    static let schema = Schema([
-        UserEntity.self,
-        VehicleModelEntity.self,
-        PartEntity.self,
-        RuleSetEntity.self,
-        MLModelInfoEntity.self,
-        InspectionRecordEntity.self
-    ])
+    /// 计算属性而非静态存储：Xcode 16 的 Schema 非 Sendable，静态 let 触发并发安全错误；
+    /// 每次调用重建（Schema 初始化开销可忽略），两种模式使用完全相同的实体集合。
+    static var schema: Schema {
+        Schema([
+            UserEntity.self,
+            VehicleModelEntity.self,
+            PartEntity.self,
+            RuleSetEntity.self,
+            MLModelInfoEntity.self,
+            InspectionRecordEntity.self
+        ])
+    }
 
     struct Result {
         let container: ModelContainer
