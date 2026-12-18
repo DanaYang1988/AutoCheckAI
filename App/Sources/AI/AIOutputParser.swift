@@ -12,17 +12,22 @@ enum AIOutputParser {
             throw AIInferenceError.invalidOutput("\(context) 含 NaN/Inf 异常值")
         }
     }
-    /// NMS 输出解析：检测模型输出 [N, 7]
-    /// 每行 = [cx, cy, w, h, confidence, classIndex, 1]
+    /// NMS 输出解析（契约 v1 + v2，两种均为文档化格式，按形状分派，绝不猜测）：
+    /// - v1 [N, 7]：每行 [cx, cy, w, h, confidence, classIndex, 1]（ultralytics Core ML 内置 NMS；
+    ///   末位恒 1 占位）
+    /// - v2 [N, 6]：每行 [cx, cy, w, h, confidence, classIndex]（ONNX End2End NMS → Core ML 转换）
     /// - cx/cy/w/h 归一化 [0,1]，左上原点（YOLO 约定，与 Core BoundingBox 一致）
-    /// - 最后一位为 NMS 占位（恒 1）
     static func parseNMSDetections(
         array: MLMultiArray,
         classNames: [String],
         minConfidence: Double = 0.25
     ) throws -> [(className: String, confidence: Double, box: CGRect)] {
-        guard array.shape.count == 2, array.shape[1].intValue == 7 else {
-            throw AIInferenceError.invalidOutput("检测输出形状应为 [N, 7]，实际 \(array.shape)")
+        guard array.shape.count == 2 else {
+            throw AIInferenceError.invalidOutput("检测输出应为二维 [N, 6] 或 [N, 7]，实际 \(array.shape)")
+        }
+        let columns = array.shape[1].intValue
+        guard columns == 6 || columns == 7 else {
+            throw AIInferenceError.invalidOutput("检测输出列数应为 6（契约 v2）或 7（契约 v1），实际 \(columns)")
         }
         var results: [(String, Double, CGRect)] = []
         let count = array.shape[0].intValue

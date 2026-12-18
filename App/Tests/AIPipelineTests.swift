@@ -53,7 +53,32 @@ final class AIPipelineTests: XCTestCase {
 
     @MainActor
     func testParseNMSRejectsWrongShape() throws {
-        let array = try MLMultiArray(shape: [2, 6], dataType: .double)
+        // 5 列既不是 v1(7) 也不是 v2(6) → 拒绝
+        let array = try MLMultiArray(shape: [2, 5], dataType: .double)
+        XCTAssertThrowsError(try AIOutputParser.parseNMSDetections(array: array, classNames: classNames))
+    }
+
+    // MARK: - 契约 v2：[N, 6]（ONNX End2End NMS → Core ML）
+
+    @MainActor
+    func testParseNMSV2SixColumns() throws {
+        let array = try MLMultiArray(shape: [1, 6], dataType: .double)
+        array[[0, 0] as [NSNumber]] = 0.5
+        array[[0, 1] as [NSNumber]] = 0.5
+        array[[0, 2] as [NSNumber]] = 0.2
+        array[[0, 3] as [NSNumber]] = 0.2
+        array[[0, 4] as [NSNumber]] = 0.9
+        array[[0, 5] as [NSNumber]] = 1
+        let detections = try AIOutputParser.parseNMSDetections(array: array, classNames: classNames)
+        XCTAssertEqual(detections.count, 1)
+        XCTAssertEqual(detections[0].className, "BJ7-HINGE-R")
+        XCTAssertEqual(detections[0].box.minX, 0.4, accuracy: 1e-9)
+    }
+
+    @MainActor
+    func testParseNMSV2RejectsNaN() throws {
+        let array = try MLMultiArray(shape: [1, 6], dataType: .double)
+        array[[0, 4] as [NSNumber]] = NSNumber(value: Double.nan)
         XCTAssertThrowsError(try AIOutputParser.parseNMSDetections(array: array, classNames: classNames))
     }
 

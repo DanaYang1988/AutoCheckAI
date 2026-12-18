@@ -50,9 +50,11 @@ final class CoreMLDetector: AIInferenceService, @unchecked Sendable {
             let output = try await model.prediction(from: provider)
             let inferenceMs = (CFAbsoluteTimeGetCurrent() - inferenceStart) * 1000
 
-            let feature = output.featureValue(for: "coordinates") // 输出名见训练文档第 4 节
+            // 输出名契约：v1 = "coordinates"（ultralytics Core ML 内置 NMS）；
+            // v2 = "output0"（ONNX End2End NMS → Core ML 转换）
+            let feature = output.featureValue(for: "coordinates") ?? output.featureValue(for: "output0")
             guard let array = feature?.multiArrayValue else {
-                throw AIInferenceError.invalidOutput("检测输出缺少 coordinates 特征")
+                throw AIInferenceError.invalidOutput("检测输出缺少 coordinates/output0 特征")
             }
             let postStart = CFAbsoluteTimeGetCurrent()
             let detections = try AIOutputParser.parseNMSDetections(array: array, classNames: classNames)

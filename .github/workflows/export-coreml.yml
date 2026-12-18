@@ -16,28 +16,27 @@ jobs:
         with:
           python-version: "3.11"
 
-      - name: Install ultralytics
-        run: |
-          # torch 2.5.1 + 最新 coremltools（torch 前端 0-dim 修复在 9.x 新版本）
-          pip install -q "numpy<2.3.5" "torch==2.5.1"
-          pip install -q -U coremltools
-          pip install -q ultralytics
+      - name: Install coremltools
+        run: pip install -q coremltools onnx
 
-      - name: "Export Core ML (contract: nms built-in, 640, int8)"
+      - name: "Convert ONNX to Core ML (contract v2: ONNX End2End NMS)"
         run: |
           python - << 'EOF'
-          from ultralytics import YOLO
-          model = YOLO("training-export/best.pt")
-          model.export(format="coreml", nms=True, imgsz=640, int8=True)
+          import coremltools as ct
+          model = ct.convert(
+              "training-export/best.onnx",
+              minimum_deployment_target=ct.target.iOS17,
+              compute_units=ct.ComputeUnit.ALL,
+          )
+          model.save("training-export/best.mlpackage")
+          print("Core ML 转换完成，输出:", model.get_spec().description.output)
           EOF
           ls -la training-export/
 
       - name: Collect artifacts
         run: |
           mkdir -p artifacts
-          cp training-export/best.mlpackage artifacts/ 2>/dev/null || true
-          cp -R training-export/best.mlpackage artifacts/part-detector.mlpackage 2>/dev/null || true
-          cp training-export/best.mlmodel artifacts/part-detector.mlmodel 2>/dev/null || true
+          cp -R training-export/best.mlpackage artifacts/part-detector.mlpackage
           cp training-export/labels.txt artifacts/part-detector-labels.txt
           ls -la artifacts/
 

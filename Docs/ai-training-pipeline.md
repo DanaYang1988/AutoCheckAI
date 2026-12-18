@@ -49,8 +49,12 @@ App 端解析器（`AIOutputParser`）严格按本规范实现，输出不符即
 
 ### 检测：内置 NMS 输出（NMS 在模型内执行）
 
-- **NMS 执行位置：模型内部**（coremltools `nms` 构建写进模型），App 不做 NMS
-- 输出名：**`coordinates`**，形状 **[N, 7]**
+- **NMS 执行位置：模型内部**，App 不做 NMS。两条导出路径（均为文档化契约）：
+  - **契约 v1**：ultralytics `export(format="coreml", nms=True)`——输出名 `coordinates`，形状 **[N, 7]**
+  - **契约 v2（当前推荐）**：ultralytics `export(format="onnx", nms=True)` → coremltools 转换——
+    输出名 `output0`，形状 **[N, 6]**（v2 原因：coremltools torch 前端存在 0-dim cast 缺陷，
+    ONNX 前端稳定可靠；Windows 训练机导出 ONNX，macOS CI 转 Core ML）
+- 输出名：`coordinates`（v1）或 `output0`（v2）；App 解析器按形状分派，绝不猜测
 - 七字段契约（每行）：`[cx, cy, w, h, confidence, classIndex, 1]`
 
 | # | 字段 | 含义 | 约束 |
