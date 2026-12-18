@@ -18,40 +18,31 @@ jobs:
 
       - name: Install coremltools
         run: |
-          # 实证：7.2/8.2/9.0 的 wheel 均无 ONNX 前端模块；
-          # 6.x 为最后含 ONNX 前端的版本线，配套 onnx 1.13
-          pip install -q "onnx==1.13.1" "coremltools==6.3"
+          # torch 路径 + 猴子补丁修复 coremltools torch 前端的 0-dim cast 缺陷
+          pip install -q "numpy<2.3.5" "torch==2.5.1" "coremltools==8.2" ultralytics
 
-      - name: "Convert ONNX to Core ML (contract v2: ONNX End2End NMS)"
+      - name: "Export Core ML via torch frontend (0-dim cast monkeypatch)"
         run: |
           python - << 'EOF'
+          import numpy as np
           import coremltools as ct
-          import onnx
-          print("coremltools:", ct.__version__, "onnx:", onnx.__version__)
-          try:
-              import coremltools.converters.onnx as ct_onnx
-              print("coremltools onnx frontend import: OK")
-          except Exception as e:
-              print("coremltools onnx frontend import FAIL:", repr(str(e))[:200])
-          import coremltools.converters as ctc
-          print("converters modules:", [m for m in dir(ctc) if not m.startswith("_")])
-          import coremltools.converters._converters_entry as ce
-          print("supported sources:", getattr(ce, "_SUPPORTED_SOURCES", "unknown"))
-          # onnx.load 会把含 NMS 的模型载为 onnx_ml_pb2.ModelProto，
-          # coremltools 只认普通 onnx_pb2.ModelProto——按字节解析为普通 proto
-          # （本模型仅用标准算子 NonMaxSuppression，无 ML 专属字段）
-          plain_proto = onnx.onnx_pb2.ModelProto() if hasattr(onnx, "onnx_pb2") else onnx.onnx_pb.ModelProto()
-          with open("training-export/best.onnx", "rb") as f:
-              plain_proto.ParseFromString(f.read())
-          print("parsed as:", type(plain_proto).__name__, "nodes:", len(plain_proto.graph.node))
-          model = ct.convert(
-              plain_proto,
-              source="auto",
-              minimum_deployment_target=ct.target.iOS16,
-              compute_units=ct.ComputeUnit.ALL,
-          )
-          model.save("training-export/best.mlpackage")
-          print("Core ML 转换完成，输出:", [(o.name,) for o in model.get_spec().description.output])
+          from coremltools.converters.mil.frontend.torch import ops as torch_ops
+
+          # 猴子补丁：_cast 折叠常量分支中 x.val 可能为长度 1 的 ndarray，
+          # dtype(x.val) 触发 "only 0-dimensional arrays can be converted" 缺陷
+          _orig_cast = torch_ops._cast
+          def _patched_cast(context, node, dtype, dtype_name):
+              inputs = torch_ops._get_inputs(context, node, expected=1)
+              x = inputs[0]
+              if x.can_be_folded_to_const() and hasattr(x, "val") and isinstance(x.val, np.ndarray) and x.val.size == 1:
+                  x.val = x.val.item()
+              return _orig_cast(context, node, dtype, dtype_name)
+          torch_ops._cast = _patched_cast
+
+          from ultralytics import YOLO
+          model = YOLO("training-export/best.pt")
+          path = model.export(format="coreml", nms=True, imgsz=640, int8=False)
+          print("Core ML 导出完成:", path)
           EOF
           ls -la training-export/
 
