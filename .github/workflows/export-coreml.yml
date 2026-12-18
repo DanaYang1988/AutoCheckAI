@@ -27,7 +27,14 @@ jobs:
           python - << 'EOF'
           import coremltools as ct
           import onnx
+          print("coremltools:", ct.__version__, "onnx:", onnx.__version__)
+          try:
+              from onnx import ModelProto
+              print("onnx.ModelProto import: OK")
+          except ImportError as e:
+              print("onnx.ModelProto import FAIL:", e)
           onnx_model = onnx.load("training-export/best.onnx")
+          print("model type:", type(onnx_model))
           model = ct.convert(
               onnx_model,
               source="auto",
