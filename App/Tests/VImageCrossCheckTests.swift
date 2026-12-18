@@ -42,7 +42,9 @@ final class VImageCrossCheckTests: XCTestCase {
         let vImage = VImageQualityMetrics().computeMetrics(pixels: buffer, in: nil)
         let naive = NaiveImageMetrics().computeMetrics(pixels: buffer, in: nil)
         XCTAssertGreaterThan(naive.laplacianVariance, 10_000)
-        XCTAssertGreaterThan(vImage.laplacianVariance, 100_000)
+        // vImage Planar8 输出饱和钳制（±1020 → 0/255），方差 ≈ 255²/2 ≈ 3.2 万，
+        // 显著高于平坦图的 <5000，阈值取 10_000 区分两阶即可
+        XCTAssertGreaterThan(vImage.laplacianVariance, 10_000)
     }
 
     @MainActor
@@ -69,6 +71,7 @@ final class VImageCrossCheckTests: XCTestCase {
         let vImage = VImageQualityMetrics().computeMetrics(pixels: buffer, in: roi)
         let naive = NaiveImageMetrics().computeMetrics(pixels: buffer, in: roi)
         XCTAssertGreaterThan(naive.laplacianVariance, 10_000)
-        XCTAssertGreaterThan(vImage.laplacianVariance, 100_000)
+        // 同 checkerboard 用例：Planar8 钳制后方差 ≈ 3 万级
+        XCTAssertGreaterThan(vImage.laplacianVariance, 10_000)
     }
 }
