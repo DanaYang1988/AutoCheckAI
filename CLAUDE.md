@@ -27,6 +27,15 @@ AutoCheck AI：iPhone 拍照识别汽车白车身/总装零部件，检测漏装
 
 M0-M6 代码完成，M7 进行中。M1-M4（Core）待 Windows swift test 验证；M5-M6（App 层）待 macOS CI 编译验证。每里程碑先说明方案再编码，完成判据见 README 与计划。
 
+## AI 模块约定（阶段二起，契约冻结）
+
+- 模型契约冻结于 Docs/ai-training-pipeline.md（NMS 在模型内执行、[N,7] 七字段、左上原点、
+  类别名=PartID+unknown、三套预处理）；解析器绝不猜测——任何异常输出抛 invalidOutput
+- 模型自带标签文件 Models/{name}-labels.txt 为类别唯一事实源，加载时校验规则集全覆盖
+- @Model 实体跨任务传递必须映射 AIModelRegistration（Sendable 快照）
+- 真实分支失败绝不回退演示识别；演示数据 isDemo 全程标记
+- 三段耗时（预处理/推理/后处理）分别计时上报自检
+
 ## 新增约定（M6 起）
 
 - 检测链路导航：WorkbenchView 持有 [WorkbenchRoute] 路径 + InspectionFlowModel（@Observable）流程数据；路径只描述步骤，数据不放导航参数

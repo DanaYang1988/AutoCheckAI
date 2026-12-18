@@ -85,8 +85,19 @@
 - 问题文案用 `messageKey` 输出，App 层 L10n 映射中英双语文案
 - 相机权限拒绝、模型未配置、规则集非法等均有用户可见的错误态与恢复路径
 
-## 10. 阶段二 Core ML 接入点
+## 10. 阶段二 AI 识别架构（已实现，真实模型未接入）
 
-1. 实现 `CoreMLDetectionService: DetectionService`（App 层）：VN 预处理 → Core ML 推理 → PartDetection 映射（类别名→PartID 对照表、遮挡/方向由附加分类头输出）
-2. `MLModelInfoEntity` 注册模型版本，设置页激活
-3. 质量门与规则引擎**无需改动**——这正是识别/规则分离的收益
+- `App/Sources/AI/`：`AIInferenceService` 协议（检测/细分类/特征提取/轮廓，
+  不支持的能力默认抛 `capabilityUnsupported`）、`ModelRegistry`（SwiftData 登记快照 +
+  Bundle Models/ 发现 + 标签文件契约校验）、`AIOutputParser`（NMS/softmax/embedding
+  纯函数解析，NaN/Inf/负尺寸/越界类别/概率和异常一律 `invalidOutput`）、
+  CoreMLDetector/Classifier/Embedding、VisionContourService（无需训练真实可用）、
+  `AIAdapter`（AI 输出 → Core DetectionBatch，unknown 类透传给规则引擎承担拒识）、
+  `AIInferenceSelfTest`（模型状态/测试图片/三段耗时）
+- 检测流程真实分支：`InspectionFlowModel.runRealInference`（检测→逐实例裁剪细分类→适配→
+  规则引擎），模型缺失/加载失败/契约不匹配均有双语文案 + 技术细节弹窗
+- 模型契约（输入/归一化/标签/输出）全部冻结于 `Docs/ai-training-pipeline.md`，
+  训练侧必须按此导出（含 labels.txt 标签文件与规则集一致性校验）
+- 质量门与规则引擎**无需改动**——这正是识别/规则分离的收益
+- 真实模型接入 = 把训练导出的 `.mlmodelc` 放入 `App/Sources/Resources/Models/`
+  并登记 `MLModelInfoEntity`，其余零代码改动

@@ -82,8 +82,8 @@ xcodebuild -project AutoCheckAI.xcodeproj -scheme AutoCheckAI \
 ## 路线图
 
 - **阶段一（代码 + CI 验收完成，待真机验收）**：首页 Dashboard（开始检测/车型管理/零件库/检测记录）✔ 车型分组选择（白车身/总装）✔ 零件库（演示占位图/标准数量）✔ 相机采集（CameraService 独立封装：点击对焦/原图特写切换/拍摄提示/分辨率门）✔ 质量门 ✔ 图片预览 ✔ 结果页（检测框叠加 + 零件明细表 + 问题清单）✔ 规则模拟判断（8 演示场景，全程标注演示模式）✔ 历史记录（异常摘要/详情/快照渲染）✔ 模型版本管理 ✔ 中英双语 ✔
-- **阶段二**：接入真实 Core ML 模型（YOLO 系检测 + 相似件分类 + 遮挡/方向判断），模型下载与版本激活——接入点已预留（`DetectionService` 协议 + `MLModelInfoEntity` 登记）
-- **阶段三**：现场数据采集、模型训练与真机标定（质量门阈值等）
+- **阶段二（AI 架构 + CI 验收完成，真实模型未接入）**：`AIInferenceService` 协议（检测/细分类/特征提取/轮廓四能力，不支持明确报错）✔ 模型注册表（登记+标签文件+契约校验）✔ 输出解析器（NMS/softmax/embedding，NaN/Inf/越界/概率和异常一律拒绝）✔ Core ML 检测/分类/特征服务骨架 ✔ Vision 轮廓服务（真实可用）✔ 真实检测分支接入（模型缺失双语文案）✔ 模型自检（三段耗时）✔ 训练导出规范 `Docs/ai-training-pipeline.md` ✔
+- **阶段三**：现场数据采集、模型训练（PyTorch）与 Core ML 导出（按 ai-training-pipeline.md 契约）、真机标定（质量门阈值等）
 
 ### 验证状态
 
@@ -91,7 +91,8 @@ xcodebuild -project AutoCheckAI.xcodeproj -scheme AutoCheckAI \
 |---|---|
 | Core 单元测试（规则引擎/演示器/质量门/序列化） | ✅ 106/106（Windows 本机 + Windows CI） |
 | App 层编译 | ✅ macOS CI（Xcode 16.4 / iOS 18 模拟器） |
-| AppTests（容器双模式/种子导入/分辨率门/vImage 金值对照） | ✅ 15/15（macOS CI） |
+| AppTests 全量（容器双模式/种子导入/分辨率门/vImage 金值对照/AI 管道 20 例） | ✅ 35/35（macOS CI，SHA 校验一致） |
+| 真实模型 | ❌ 未接入（Models/ 无模型文件；App 明确提示并拒绝运行，不伪装识别成功） |
 | 真机验收 | ☐ 待 Mac（见 `Docs/iphone-device-testing.md` 的 17 项手动清单） |
 
 > ⚠️ **演示模式声明**：当前阶段未接入真实训练模型。App 内置"演示检测器"按可选场景脚本生成检测输入，界面全程显示橙色"演示模式"横幅，历史记录带"演示"章，演示数据绝不与真实检测结果混淆。**规则引擎（装配判定）是真实完整实现**，与识别层完全分离。
