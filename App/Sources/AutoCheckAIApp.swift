@@ -16,12 +16,19 @@ struct AutoCheckAIApp: App {
             MLModelInfoEntity.self,
             InspectionRecordEntity.self
         ])
-        do {
-            modelContainer = try ModelContainer(for: schema)
-        } catch {
-            // 开发期 schema 未定型，迁移失败直接终止（删 App 重装即重建，种子数据自动导入）；
-            // 发版后改为 VersionedSchema 正式迁移
-            fatalError("SwiftData 容器初始化失败：\(error)")
+        if let container = try? ModelContainer(for: schema) {
+            modelContainer = container
+        } else if let fallback = try? ModelContainer(
+            for: schema,
+            configurations: [ModelConfiguration(schema: schema, isStoredInMemoryOnly: true)]
+        ) {
+            // 磁盘存储不可用（沙箱限制/存储损坏/开发期 schema 迁移失败）时降级为内存存储：
+            // App 保持可用、种子数据照常导入，但检测记录不持久化。
+            // 不 fatalError——异常情况不能让 App 崩溃（原始需求第 10 条）。
+            modelContainer = fallback
+        } else {
+            // 连内存容器都无法创建才是真正不可恢复的情况
+            fatalError("SwiftData 容器初始化失败（磁盘与内存均不可用）")
         }
     }
 
