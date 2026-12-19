@@ -337,6 +337,12 @@
         "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "核心逻辑版本 %@" } }
       }
     },
+    "settings.appVersion" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "App version %@" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "应用版本 %@" } }
+      }
+    },
     "settings.modelDemoBadge" : {
       "localizations" : {
         "en" : { "stringUnit" : { "state" : "translated", "value" : "Demo" } },

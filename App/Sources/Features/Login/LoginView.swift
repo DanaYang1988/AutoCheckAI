@@ -51,9 +51,18 @@ struct LoginView: View {
             .padding(.horizontal, 40)
 
             Spacer()
+
+            // 版本号（登录页可见，随迭代递增）
+            Text("settings.appVersion \(Self.appVersion)")
+                .font(.caption2)
+                .foregroundStyle(.secondary)
             Spacer()
         }
         .padding()
+    }
+
+    private static var appVersion: String {
+        Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0.0.0"
     }
 
     private func login() {

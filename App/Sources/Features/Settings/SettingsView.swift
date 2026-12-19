@@ -9,6 +9,11 @@ struct SettingsView: View {
     @Query(sort: \MLModelInfoEntity.name) private var models: [MLModelInfoEntity]
     @State private var selfTestReport: AISelfTestReport?
 
+    /// 应用版本号（Bundle 读取，与 project.yml MARKETING_VERSION 一致）
+    private static var appVersion: String {
+        Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0.0.0"
+    }
+
     var body: some View {
         // @Observable 对象需 @Bindable 包装才能产生绑定（Toggle/Picker）
         @Bindable var appState = appState
@@ -65,6 +70,10 @@ struct SettingsView: View {
                 }
 
                 Section("settings.about") {
+                    // 应用版本（Bundle 读取，随每次迭代递增）
+                    Text("settings.appVersion \(Self.appVersion)")
+                        .font(.caption)
+                        .foregroundStyle(AppTheme.primaryDark)
                     Text("settings.version \(AutoCheckCoreInfo.version)")
                         .font(.caption)
                         .foregroundStyle(.secondary)
