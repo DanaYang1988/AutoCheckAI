@@ -7,8 +7,10 @@ import Vision
 /// 适用于相似件区分与外形差异检测（协议第 3 条相似件场景）。
 /// 注意：这是真实算法比对，不是演示脚本——结果页显示相似度数值。
 struct ReferenceMatchService: Sendable {
-    /// 从图像提取轮廓点（取最大轮廓，归一化坐标）
-    static func extractContourPoints(from pixelBuffer: CVPixelBuffer) async throws -> [CGPoint] {
+    /// 从图像提取轮廓点（取最大轮廓，归一化坐标）。
+    /// `sending`：CVPixelBuffer 非 Sendable，调用点唯一持有并转移所有权，
+    /// 允许跨 async 边界传递（Swift 6 区域隔离的正规做法）。
+    static func extractContourPoints(from pixelBuffer: sending CVPixelBuffer) async throws -> [CGPoint] {
         let contours = try await VisionContourService().contours(in: pixelBuffer)
         guard let largest = contours.max(by: { $0.pointCount < $1.pointCount }),
               largest.normalizedPoints.count >= 3 else {
