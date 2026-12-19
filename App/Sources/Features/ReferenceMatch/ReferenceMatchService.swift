@@ -72,7 +72,7 @@ enum ContourSelector {
                   let minY = ys.min(), let maxY = ys.max() else { continue }
             let width = maxX - minX
             let height = maxY - minY
-            let area = width * height
+            let area = Double(width * height)
             guard area >= 0.06, area <= 0.98 else { continue }
             let centerX = (minX + maxX) / 2
             let centerY = (minY + maxY) / 2
