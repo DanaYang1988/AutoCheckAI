@@ -8,6 +8,7 @@ struct SettingsView: View {
     @Environment(\.modelContext) private var modelContext
     @Query(sort: \MLModelInfoEntity.name) private var models: [MLModelInfoEntity]
     @State private var selfTestReport: AISelfTestReport?
+    @State private var showDemoVideo = false
 
     /// 应用版本号（Bundle 读取，与 project.yml MARKETING_VERSION 一致）
     private static var appVersion: String {
@@ -77,9 +78,15 @@ struct SettingsView: View {
                     Text("settings.version \(AutoCheckCoreInfo.version)")
                         .font(.caption)
                         .foregroundStyle(.secondary)
+                    Button("settings.watchDemoVideo") {
+                        showDemoVideo = true
+                    }
                 }
             }
             .navigationTitle("tab.settings")
+        }
+        .sheet(isPresented: $showDemoVideo) {
+            DemoVideoView()
         }
     }
 }

@@ -9,6 +9,7 @@ struct LoginView: View {
 
     @State private var username = ""
     @State private var roleRaw = "operator"
+    @State private var showDemoVideo = false
 
     var body: some View {
         VStack(spacing: 24) {
@@ -52,6 +53,17 @@ struct LoginView: View {
 
             Spacer()
 
+            // 演示视频入口（内置视频走查，sheet 弹出，见 DemoVideoView）
+            Button {
+                showDemoVideo = true
+            } label: {
+                Label("login.watchDemoVideo", systemImage: "play.rectangle")
+                    .font(.subheadline.bold())
+                    .foregroundStyle(AppTheme.primary)
+            }
+            .buttonStyle(.plain)
+            .padding(.vertical, 6)
+
             // 版本号（登录页可见，随迭代递增）
             Text("settings.appVersion \(Self.appVersion)")
                 .font(.caption2)
@@ -59,6 +71,9 @@ struct LoginView: View {
             Spacer()
         }
         .padding()
+        .sheet(isPresented: $showDemoVideo) {
+            DemoVideoView()
+        }
     }
 
     private static var appVersion: String {
