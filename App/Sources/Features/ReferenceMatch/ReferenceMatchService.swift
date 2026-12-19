@@ -8,15 +8,19 @@ import Vision
 /// 注意：这是真实算法比对，不是演示脚本——结果页显示相似度数值。
 struct ReferenceMatchService: Sendable {
     /// 从图像提取轮廓点（取最大轮廓，归一化坐标）。
-    /// `sending`：CVPixelBuffer 非 Sendable，调用点唯一持有并转移所有权，
-    /// 允许跨 async 边界传递（Swift 6 区域隔离的正规做法）。
-    static func extractContourPoints(from pixelBuffer: sending CVPixelBuffer) async throws -> [CGPoint] {
-        let contours = try await VisionContourService().contours(in: pixelBuffer)
-        guard let largest = contours.max(by: { $0.pointCount < $1.pointCount }),
-              largest.normalizedPoints.count >= 3 else {
+    /// 同步实现（Vision 的 perform 本身就是同步 API）：
+    /// 避免 CVPixelBuffer 跨 async 边界引发的 Sendable 数据竞争诊断。
+    static func extractContourPoints(from pixelBuffer: CVPixelBuffer) throws -> [CGPoint] {
+        let request = VNDetectContoursRequest()
+        request.contrastAdjustment = 1.6
+        request.detectsDarkOnLight = true
+        let handler = VNImageRequestHandler(cvPixelBuffer: pixelBuffer, options: [:])
+        try handler.perform([request])
+        guard let largest = (request.results ?? []).max(by: { $0.contourCount < $1.contourCount }),
+              largest.normalizedPath.points().count >= 3 else {
             throw AIInferenceError.inferenceFailed("未提取到有效轮廓（请保证零件完整、背景干净）")
         }
-        return largest.normalizedPoints
+        return largest.normalizedPath.points()
     }
 
     /// 样张轮廓点（JSON 存取）

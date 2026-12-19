@@ -147,21 +147,20 @@ struct ReferenceMatchView: View {
             return
         }
         lastImage = image
-        Task {
-            do {
-                guard let pixelBuffer = Self.pixelBuffer(from: image) else {
-                    errorMessageKey = "error.imageProcessing"
-                    return
-                }
-                let points = try await ReferenceMatchService.extractContourPoints(from: pixelBuffer)
-                if mode == .recordSample {
-                    recordSample(partID: selectedPartID, imageData: data, points: points)
-                } else {
-                    runDetection(partID: selectedPartID, imageData: data, points: points)
-                }
-            } catch {
-                errorMessageKey = "reference.match.noContour"
+        do {
+            guard let pixelBuffer = Self.pixelBuffer(from: image) else {
+                errorMessageKey = "error.imageProcessing"
+                return
             }
+            // 同步轮廓提取（Vision perform 为同步 API，避免跨 async 边界的 Sendable 问题）
+            let points = try ReferenceMatchService.extractContourPoints(from: pixelBuffer)
+            if mode == .recordSample {
+                recordSample(partID: selectedPartID, imageData: data, points: points)
+            } else {
+                runDetection(partID: selectedPartID, imageData: data, points: points)
+            }
+        } catch {
+            errorMessageKey = "reference.match.noContour"
         }
     }
 
