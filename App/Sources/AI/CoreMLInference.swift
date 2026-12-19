@@ -98,10 +98,19 @@ final class CoreMLClassifier: AIInferenceService, @unchecked Sendable {
     init(bundle: AIModelBundle, classNames: [String]) throws {
         model = bundle.model
         modelVersion = "\(bundle.name)-\(bundle.version)"
-        guard !classNames.isEmpty else {
+        let injected = classNames
+        guard !injected.isEmpty else {
             throw AIInferenceError.invalidOutput("分类器未注入类别表")
         }
-        self.classNames = classNames
+        if let bundledLabels = bundle.labels {
+            // 与检测器同规则：模型自带标签为准，校验覆盖规则集全部零件（unknown 类除外）
+            let required = injected.filter { $0 != "unknown" }
+            try AIOutputParser.verifyLabelCoverage(modelLabels: bundledLabels, requiredPartIDs: required)
+            self.classNames = bundledLabels
+        } else {
+            print("[AutoCheckAI] 分类器未附带标签文件，使用规则集注入类别表（\(injected.count) 类）")
+            self.classNames = injected
+        }
     }
 
     func classify(crop: CVPixelBuffer) async throws -> [AICandidate] {

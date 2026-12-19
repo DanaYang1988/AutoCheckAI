@@ -93,7 +93,7 @@ enum SeedDataImporter {
             context.insert(entity)
         }
 
-        // 3) 模型版本登记：演示模型 + 真实模型占位（未接入）
+        // 3) 模型版本登记：演示模型 + 试点模型（检测器 + 相似件细分类器）
         context.insert(MLModelInfoEntity(
             name: "demo-scripted",
             version: "1.0.0",
@@ -109,6 +109,16 @@ enum SeedDataImporter {
             bundleFileName: "part-detector.mlmodelc",
             inputWidth: 640,
             inputHeight: 640,
+            supportedVehicleCodes: ["PILOT"],
+            installedAt: Date(),
+            isDemo: false
+        ))
+        context.insert(MLModelInfoEntity(
+            name: "part-classifier",
+            version: "0.1.0-pilot",
+            bundleFileName: "part-classifier.mlmodelc",
+            inputWidth: 224,
+            inputHeight: 224,
             supportedVehicleCodes: ["PILOT"],
             installedAt: Date(),
             isDemo: false

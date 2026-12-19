@@ -1,5 +1,8 @@
 # 训练产物 → Core ML 契约导出（macOS runner，Windows 本地无法导出）。
-# 前置：训练机把 best.pt 提交到仓库 training-export/ 后手动触发本工作流。
+# 前置：训练机把 best.pt（检测）/ best-cls.pt（细分类）提交到仓库
+# training-export/ 后手动触发本工作流。
+# 检测器：ultralytics Core ML 内置 NMS（输出名 coordinates）
+# 分类器：ultralytics cls Core ML，输出重命名为 probs（App 契约）
 name: Export CoreML (manual)
 
 on:
@@ -56,7 +59,28 @@ jobs:
           from ultralytics import YOLO
           model = YOLO("training-export/best.pt")
           path = model.export(format="coreml", nms=True, imgsz=640, int8=False)
-          print("Core ML 导出完成:", path)
+          print("检测器 Core ML 导出完成:", path)
+
+          # 分类器：ultralytics cls 导出（softmax [1,C]），输出名按 App 契约改为 probs
+          cls = YOLO("training-export/best-cls.pt")
+          cls_path = cls.export(format="coreml", imgsz=224)
+          print("分类器 Core ML 导出完成:", cls_path)
+
+          spec = ct.utils.load_spec(cls_path)
+          probs_out = None
+          for out in spec.description.output:
+              if out.type.HasField("multiArrayType"):
+                  probs_out = out
+                  break
+          if probs_out is None:
+              raise RuntimeError("分类器未找到 multiArray 概率输出")
+          if probs_out.name != "probs":
+              print(f"输出重命名: {probs_out.name} -> probs")
+              probs_out.name = "probs"
+          # 移除字符串标签输出（App 只看 probs，避免歧义）
+          spec.description.output[:] = [o for o in spec.description.output if o.name == "probs"]
+          ct.models.MLModel(spec).save("training-export/part-classifier.mlmodel")
+          print("part-classifier.mlmodel 已保存（输出名 probs）")
           EOF
           ls -la training-export/
 
@@ -64,18 +88,23 @@ jobs:
         run: |
           xcrun coremlcompiler compile training-export/best.mlpackage \
             training-export/part-detector.mlmodelc
+          xcrun coremlcompiler compile training-export/part-classifier.mlmodel \
+            training-export/part-classifier.mlmodelc
           ls -la training-export/part-detector.mlmodelc
+          ls -la training-export/part-classifier.mlmodelc
 
       - name: Collect artifacts
         run: |
           mkdir -p artifacts
           cp -R training-export/part-detector.mlmodelc artifacts/part-detector.mlmodelc
           cp training-export/labels.txt artifacts/part-detector-labels.txt
+          cp -R training-export/part-classifier.mlmodelc artifacts/part-classifier.mlmodelc
+          cp training-export/part-classifier-labels.txt artifacts/part-classifier-labels.txt
           ls -la artifacts/
 
       - name: Upload Core ML artifact
         uses: actions/upload-artifact@v4
         with:
-          name: part-detector-coreml
+          name: coreml-models
           path: artifacts/
           retention-days: 30

@@ -64,7 +64,7 @@ final class SwiftDataFallbackTests: XCTestCase {
         XCTAssertEqual(try context.fetchCount(FetchDescriptor<VehicleModelEntity>()), 4, "BJ7 + T7 + T15 + PILOT")
         XCTAssertEqual(try context.fetchCount(FetchDescriptor<PartEntity>()), 24)
         XCTAssertEqual(try context.fetchCount(FetchDescriptor<RuleSetEntity>()), 4, "bj7 + t7 + t15 + pilot 规则集")
-        XCTAssertEqual(try context.fetchCount(FetchDescriptor<MLModelInfoEntity>()), 2, "演示模型 + 已接入试点模型")
+        XCTAssertEqual(try context.fetchCount(FetchDescriptor<MLModelInfoEntity>()), 3, "演示模型 + 检测/分类试点模型")
 
         // 幂等：二次导入不重复
         try SeedDataImporter.importIfNeeded(context: context)

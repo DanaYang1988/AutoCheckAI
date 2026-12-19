@@ -25,7 +25,7 @@ AutoCheck AI：iPhone 拍照识别汽车白车身/总装零部件，检测漏装
 
 ## 里程碑
 
-M0-M6 代码完成，M7 进行中。M1-M4（Core）待 Windows swift test 验证；M5-M6（App 层）待 macOS CI 编译验证。每里程碑先说明方案再编码，完成判据见 README 与计划。
+M0-M7 代码完成，阶段三试点已跑通（采集模式/试点训练/ONNX→Core ML 导出/PILOT 车型闭环/轮廓比对模式，版本 0.3.0），真机标定与生产数据重训待后续。M1-M4（Core）已 Windows swift test 验证；M5-M6（App 层）已 macOS CI 编译验证。每里程碑先说明方案再编码，完成判据见 README 与计划。
 
 ## AI 模块约定（阶段二起，契约冻结）
 

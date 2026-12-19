@@ -113,7 +113,8 @@ mlmodel.save("part-detector.mlmodel")
 
 ## 8. 训练与数据（阶段三落地）
 
-- 数据采集：App 增加"采集模式"（连续拍摄 + 手动标签 + 导出）——待开发
+- 数据采集：App"采集模式"已交付（`App/Sources/Features/Collection/`：批量拍摄 + 手动标签 + 导出 ZIP 含 CSV/manifest + 扫码按零件分文件夹），操作见 `Docs/data-collection-guide.md`
+- 试点训练（2026-12，Windows GTX 1650）：27 张手持仪试点图（S1/S2 相似件对成对采集、G3 组、对比/新版）→ `part-detector`（YOLO11n，mAP50=0.94，训练集同源评估——**跑通流程用途，非生产质量**）；细分类试点 `part-classifier`（相似件 111~222 对）
 - 数据量建议：每零件 ≥ 500 实例，覆盖光线/角度/遮挡变化；相似件组必须成对采集
 - 数据增强：mosaic、HSV 扰动、旋转 ±15°、缩放 0.5–1.5
 - 训练环境：CUDA GPU（≥ 8GB 显存），PyTorch 2.x，epoch 数按 mAP 收敛
