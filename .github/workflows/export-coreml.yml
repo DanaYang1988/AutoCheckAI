@@ -97,8 +97,8 @@ jobs:
               convert_to="mlprogram",
               compute_precision=ct.precision.FLOAT32,
           )
-          cls_ml.save("training-export/part-classifier.mlmodel")
-          print("part-classifier.mlmodel 已保存（输出名 probs，模型内 ImageNet 归一化）")
+          cls_ml.save("training-export/part-classifier.mlpackage")
+          print("part-classifier.mlpackage 已保存（输出名 probs，模型内 ImageNet 归一化）")
           EOF
           ls -la training-export/
 
@@ -106,7 +106,7 @@ jobs:
         run: |
           xcrun coremlcompiler compile training-export/best.mlpackage \
             training-export/part-detector.mlmodelc
-          xcrun coremlcompiler compile training-export/part-classifier.mlmodel \
+          xcrun coremlcompiler compile training-export/part-classifier.mlpackage \
             training-export/part-classifier.mlmodelc
           ls -la training-export/part-detector.mlmodelc
           ls -la training-export/part-classifier.mlmodelc
