@@ -66,7 +66,7 @@ jobs:
           cls_path = cls.export(format="coreml", imgsz=224)
           print("分类器 Core ML 导出完成:", cls_path)
 
-          spec = ct.utils.load_spec(cls_path)
+          spec = ct.utils.load_spec(str(cls_path))
           probs_out = None
           for out in spec.description.output:
               if out.type.HasField("multiArrayType"):
