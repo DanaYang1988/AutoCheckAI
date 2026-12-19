@@ -172,7 +172,7 @@ struct WorkbenchView: View {
 
         case .checklist:
             if let ruleSet = flow.ruleSet {
-                PartsChecklistView(ruleSet: ruleSet) {
+                PartsChecklistView(ruleSet: ruleSet, highlightedPartID: flow.presetPartIDRaw) {
                     // 开拍前清掉上一轮拍摄产物（保留车型/规则集选择）
                     flow.reset()
                     path.append(.camera)

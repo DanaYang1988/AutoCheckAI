@@ -7,6 +7,8 @@ import AutoCheckCore
 struct PartsChecklistView: View {
     @Query(sort: \PartEntity.partIDRaw) private var parts: [PartEntity]
     let ruleSet: AssemblyRuleSet
+    /// 扫码预置的零件号（协议第 6 条：扫码后清单高亮对应零件，告知用户已装载的程序）
+    var highlightedPartID: String? = nil
     /// 进入拍摄（父视图 push camera）
     let onStartCapture: () -> Void
 
@@ -42,7 +44,8 @@ struct PartsChecklistView: View {
     }
 
     private func expectationRow(_ expectation: PartExpectation) -> some View {
-        VStack(alignment: .leading, spacing: 4) {
+        let isScanned = highlightedPartID == expectation.partID.rawValue
+        return VStack(alignment: .leading, spacing: 4) {
             HStack {
                 Image(systemName: partsByName[expectation.partID.rawValue]?.symbolName ?? "shippingbox")
                     .foregroundStyle(.tint)
@@ -55,6 +58,15 @@ struct PartsChecklistView: View {
                         .foregroundStyle(.secondary)
                 }
                 Spacer()
+                if isScanned {
+                    // 扫码装载的零件：绿色角标提示对应检测程序已装载
+                    Text("checklist.scanned")
+                        .font(.caption2.bold())
+                        .foregroundStyle(AppTheme.ok)
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 3)
+                        .background(AppTheme.ok.opacity(0.12), in: Capsule())
+                }
                 Text("checklist.count \(expectation.requiredCount)")
                     .font(.subheadline)
                     .foregroundStyle(.secondary)

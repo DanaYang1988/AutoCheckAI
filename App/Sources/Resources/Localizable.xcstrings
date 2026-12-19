@@ -3728,6 +3728,54 @@
           }
         }
       }
+    },
+    "qr.scanModel": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Model: %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "对应型号：%@"
+          }
+        }
+      }
+    },
+    "qr.autoEntering": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Auto-starting the part inspection program…"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "自动进入对应零件检测程序…"
+          }
+        }
+      }
+    },
+    "checklist.scanned": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Scanned"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已扫码"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

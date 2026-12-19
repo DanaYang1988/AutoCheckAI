@@ -16,6 +16,8 @@ struct QRScanView: View {
     @State private var lastContent: String?
     @State private var statusKey: String?
     @State private var manualInput = ""
+    /// 扫码成功信息（协议第 6 条：扫描二维码能显示零件名称和对应型号）
+    @State private var matchedInfo: (partID: String, name: String, modelCode: String)?
 
     var body: some View {
         ZStack {
@@ -28,7 +30,26 @@ struct QRScanView: View {
 
             VStack {
                 Spacer()
-                if let statusKey {
+                if let info = matchedInfo {
+                    // 扫码成功：显示零件名称 + 对应型号（协议第 6 条），随后自动进入检测程序
+                    VStack(spacing: 8) {
+                        HStack(spacing: 6) {
+                            Image(systemName: "checkmark.circle.fill")
+                            Text("\(info.name)（\(info.partID)）")
+                                .font(.headline)
+                        }
+                        Text("qr.scanModel \(info.modelCode)")
+                            .font(.subheadline)
+                        Text("qr.autoEntering")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                    .foregroundStyle(AppTheme.ok)
+                    .padding(.horizontal, 18)
+                    .padding(.vertical, 14)
+                    .background(.white.opacity(0.95), in: RoundedRectangle(cornerRadius: 16))
+                    .padding(.bottom, 24)
+                } else if let statusKey {
                     Text(LocalizedStringKey(statusKey))
                         .font(.subheadline.bold())
                         .foregroundStyle(statusKey == "qr.matched" ? AppTheme.ok : AppTheme.ng)
@@ -102,8 +123,10 @@ struct QRScanView: View {
         switch QRCodeParser.parse(content, knownParts: knownParts) {
         case .matched(let modelCode, let partID):
             statusKey = "qr.matched"
-            // 自动调用对应零件检测程序（短暂展示识别结果后进入）
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) {
+            // 协议第 6 条：显示零件名称和对应型号，短暂展示后自动调用对应零件检测程序
+            let name = allParts.first { $0.partIDRaw == partID }?.nameZh ?? partID
+            matchedInfo = (partID: partID, name: name, modelCode: modelCode)
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) {
                 onMatched(modelCode, partID)
             }
         case .unknownPart:
