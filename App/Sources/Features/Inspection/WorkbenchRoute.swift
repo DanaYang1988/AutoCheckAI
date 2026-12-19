@@ -18,4 +18,6 @@ enum WorkbenchRoute: Hashable {
     case collection
     // 扫码检测（协议第 6 条）
     case qrScan
+    // 轮廓比对检测（零训练真实算法）
+    case referenceMatch
 }

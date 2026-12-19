@@ -28,7 +28,9 @@ enum AppModelContainerFactory {
             // 阶段三 A：采集数据（与检测记录完全独立）
             PhysicalSampleEntity.self,
             CaptureBatchEntity.self,
-            CaptureImageEntity.self
+            CaptureImageEntity.self,
+            // 轮廓比对检测：标准样张
+            ReferenceSampleEntity.self
         ])
     }
 

@@ -1,0 +1,111 @@
+import Foundation
+import XCTest
+@testable import AutoCheckAI
+
+/// 轮廓比对核心测试：Hu 不变矩（旋转/平移/缩放不变性）与判定阈值。
+final class HuMomentsTests: XCTestCase {
+    private func squarePoints(scale: Double = 1.0, offsetX: Double = 0.0, offsetY: Double = 0.0, rotated45: Bool = false) -> [CGPoint] {
+        if rotated45 {
+            // 旋转 45° 的方形（菱形）
+            let c = 0.5 * scale + 0.0
+            let r = 0.5 * scale
+            return [
+                CGPoint(x: c + offsetX, y: offsetY),
+                CGPoint(x: c + r + offsetX, y: c + offsetY),
+                CGPoint(x: c + offsetX, y: c + r + offsetY),
+                CGPoint(x: c - r + offsetX, y: c + offsetY),
+                CGPoint(x: c + offsetX, y: c - r + offsetY)
+            ]
+        }
+        return [
+            CGPoint(x: 0 + offsetX, y: 0 + offsetY),
+            CGPoint(x: scale + offsetX, y: 0 + offsetY),
+            CGPoint(x: scale + offsetX, y: scale + offsetY),
+            CGPoint(x: 0 + offsetX, y: scale + offsetY)
+        ]
+    }
+
+    private func circlePoints(radius: Double = 0.5, center: Double = 0.5) -> [CGPoint] {
+        (0..<36).map { i in
+            let angle = Double(i) / 36.0 * 2 * Double.pi
+            return CGPoint(x: center + radius * cos(angle), y: center + radius * sin(angle))
+        }
+    }
+
+    // MARK: - 不变性
+
+    @MainActor
+    func testIdenticalShapesHaveSimilarityOne() {
+        let a = HuMoments(points: squarePoints())
+        let b = HuMoments(points: squarePoints())
+        XCTAssertEqual(a.similarity(to: b), 1.0, accuracy: 1e-9)
+    }
+
+    @MainActor
+    func testRotationInvariance() {
+        let square = HuMoments(points: squarePoints())
+        let diamond = HuMoments(points: squarePoints(rotated45: true))
+        XCTAssertGreaterThan(square.similarity(to: diamond), 0.90, "旋转 45° 应保持高相似度")
+    }
+
+    @MainActor
+    func testTranslationInvariance() {
+        let a = HuMoments(points: squarePoints())
+        let shifted = HuMoments(points: squarePoints(scale: 1.0, offsetX: 0.2, offsetY: 0.1))
+        XCTAssertGreaterThan(a.similarity(to: shifted), 0.95, "平移应保持高相似度")
+    }
+
+    @MainActor
+    func testScaleInvariance() {
+        let big = HuMoments(points: squarePoints(scale: 1.0))
+        let small = HuMoments(points: squarePoints(scale: 0.5))
+        XCTAssertGreaterThan(big.similarity(to: small), 0.90, "缩放应保持高相似度")
+    }
+
+    // MARK: - 形状区分
+
+    @MainActor
+    func testDifferentShapesHaveLowerSimilarity() {
+        let square = HuMoments(points: squarePoints())
+        let circle = HuMoments(points: circlePoints())
+        XCTAssertLessThan(square.similarity(to: circle), 0.85, "方形与圆形应显著不同")
+    }
+
+    // MARK: - 判定阈值
+
+    @MainActor
+    func testVerdictThresholds() {
+        XCTAssertEqual(ReferenceMatchRule.verdict(similarity: 1.0), .ok)
+        XCTAssertEqual(ReferenceMatchRule.verdict(similarity: 0.85), .ok)
+        XCTAssertEqual(ReferenceMatchRule.verdict(similarity: 0.70), .review)
+        XCTAssertEqual(ReferenceMatchRule.verdict(similarity: 0.55), .review)
+        XCTAssertEqual(ReferenceMatchRule.verdict(similarity: 0.54), .ng)
+        XCTAssertEqual(ReferenceMatchRule.verdict(similarity: 0.0), .ng)
+    }
+
+    // MARK: - 轮廓点序列化
+
+    @MainActor
+    func testContourPointsRoundTrip() {
+        let points = [CGPoint(x: 0.1, y: 0.2), CGPoint(x: 0.9, y: 0.8), CGPoint(x: 0.5, y: 0.5)]
+        let json = ReferenceMatchService.encodePoints(points)
+        let decoded = ReferenceMatchService.decodePoints(json)
+        XCTAssertEqual(decoded.count, 3)
+        XCTAssertEqual(decoded[0].x, 0.1, accuracy: 1e-9)
+        XCTAssertEqual(decoded[1].y, 0.8, accuracy: 1e-9)
+    }
+
+    @MainActor
+    func testDecodeInvalidJSONReturnsEmpty() {
+        XCTAssertTrue(ReferenceMatchService.decodePoints("not json").isEmpty)
+    }
+
+    @MainActor
+    func testDegeneratePointSetsDoNotCrash() {
+        let empty = HuMoments(points: [])
+        let valid = HuMoments(points: squarePoints())
+        // 全零向量与自身相似度为 1（数学定义）；与有效形状相似度低——业务侧已保证点集 ≥3
+        XCTAssertEqual(empty.similarity(to: empty), 1.0, accuracy: 1e-9)
+        XCTAssertLessThan(empty.similarity(to: valid), 0.5)
+    }
+}

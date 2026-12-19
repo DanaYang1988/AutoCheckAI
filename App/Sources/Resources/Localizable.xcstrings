@@ -1284,6 +1284,72 @@
         "en" : { "stringUnit" : { "state" : "translated", "value" : "Simulate Scan" } },
         "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "模拟扫码" } }
       }
+    },
+    "dashboard.referenceMatch" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Contour Match" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "轮廓比对" } }
+      }
+    },
+    "reference.match.title" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Contour Matching" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "轮廓比对检测" } }
+      }
+    },
+    "reference.match.detect" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Detect" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "检测" } }
+      }
+    },
+    "reference.match.record" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Record Sample" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "录入样张" } }
+      }
+    },
+    "reference.match.shoot" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Shoot & Match" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "拍照比对" } }
+      }
+    },
+    "reference.match.recordHint" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Capture the part's standard photo (clean background, complete contour)" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "拍摄该零件的标准样张（背景干净、轮廓完整）" } }
+      }
+    },
+    "reference.match.noSample" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "No reference sample for this part — switch to Record Sample first" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "该零件还没有标准样张——请先切换到“录入样张”" } }
+      }
+    },
+    "reference.match.noPart" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Select a part first" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "请先选择零件" } }
+      }
+    },
+    "reference.match.noContour" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "No valid contour — keep the part complete and background clean" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "未提取到有效轮廓——请保证零件完整、背景干净" } }
+      }
+    },
+    "reference.match.similarity" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Similarity %lld%%" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "相似度 %lld%%" } }
+      }
+    },
+    "reference.match.legend" : {
+      "localizations" : {
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "Green = reference contour · Yellow = captured contour" } },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "绿色 = 样张轮廓 · 黄色 = 现场轮廓" } }
+      }
     }
   },
   "version" : "1.0"

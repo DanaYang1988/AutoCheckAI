@@ -148,6 +148,14 @@ struct WorkbenchView: View {
             ) {
                 path.append(.qrScan)
             }
+
+            DashboardEntry(
+                title: "dashboard.referenceMatch",
+                systemImage: "square.on.square.dashed",
+                count: nil
+            ) {
+                path.append(.referenceMatch)
+            }
         }
         .padding(.horizontal)
     }
@@ -233,6 +241,9 @@ struct WorkbenchView: View {
                     flow.errorMessageKey = "checklist.noRuleset"
                 }
             }
+
+        case .referenceMatch:
+            ReferenceMatchView()
         }
     }
 
