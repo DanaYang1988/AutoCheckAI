@@ -13,8 +13,9 @@ final class CameraContourHelperTests: XCTestCase {
     func testDeviceOrientationMapping() {
         XCTAssertEqual(AVCaptureVideoOrientation(deviceOrientation: .portrait), .portrait)
         XCTAssertEqual(AVCaptureVideoOrientation(deviceOrientation: .portraitUpsideDown), .portraitUpsideDown)
-        XCTAssertEqual(AVCaptureVideoOrientation(deviceOrientation: .landscapeLeft), .landscapeLeft)
-        XCTAssertEqual(AVCaptureVideoOrientation(deviceOrientation: .landscapeRight), .landscapeRight)
+        // landscape 交叉映射（两枚举的 landscapeLeft/Right 定义相反，Apple AVCam 同款）
+        XCTAssertEqual(AVCaptureVideoOrientation(deviceOrientation: .landscapeLeft), .landscapeRight)
+        XCTAssertEqual(AVCaptureVideoOrientation(deviceOrientation: .landscapeRight), .landscapeLeft)
         // faceUp/faceDown/unknown 不映射（调用方保持上次有效值）
         XCTAssertNil(AVCaptureVideoOrientation(deviceOrientation: .faceUp))
         XCTAssertNil(AVCaptureVideoOrientation(deviceOrientation: .faceDown))
@@ -23,7 +24,8 @@ final class CameraContourHelperTests: XCTestCase {
 
     func testInterfaceOrientationMapping() {
         XCTAssertEqual(AVCaptureVideoOrientation(interfaceOrientation: .portrait), .portrait)
-        XCTAssertEqual(AVCaptureVideoOrientation(interfaceOrientation: .landscapeRight), .landscapeRight)
+        XCTAssertEqual(AVCaptureVideoOrientation(interfaceOrientation: .landscapeLeft), .landscapeRight)
+        XCTAssertEqual(AVCaptureVideoOrientation(interfaceOrientation: .landscapeRight), .landscapeLeft)
         XCTAssertNil(AVCaptureVideoOrientation(interfaceOrientation: .unknown))
     }
 

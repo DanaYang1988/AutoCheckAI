@@ -212,24 +212,30 @@ final class CameraService: NSObject, AVCapturePhotoCaptureDelegate {
 }
 
 extension AVCaptureVideoOrientation {
-    /// 设备方向 → 拍摄方向（同名映射；faceUp/faceDown/unknown 返回 nil，调用方保持上次有效值）
+    /// 设备方向 → 拍摄方向。
+    /// ⚠️ landscape 两个枚举方向定义**交叉**（UIDeviceOrientation.landscapeLeft =
+    /// 主屏按钮在右；AVCaptureVideoOrientation.landscapeRight = 主屏按钮在右），
+    /// 同名映射会把横屏预览转 180°（真机"视角是反的"根因，Apple AVCam 样例
+    /// 用 rawValue 直接映射正是这个交叉关系）。
+    /// faceUp/faceDown/unknown 返回 nil，调用方保持上次有效值。
     init?(deviceOrientation: UIDeviceOrientation) {
         switch deviceOrientation {
         case .portrait: self = .portrait
         case .portraitUpsideDown: self = .portraitUpsideDown
-        case .landscapeLeft: self = .landscapeLeft
-        case .landscapeRight: self = .landscapeRight
+        case .landscapeLeft: self = .landscapeRight
+        case .landscapeRight: self = .landscapeLeft
         default: return nil
         }
     }
 
-    /// 界面方向 → 拍摄方向（SwiftUI 容器内更可靠，不受 faceUp/faceDown 干扰）
+    /// 界面方向 → 拍摄方向（SwiftUI 容器内更可靠，不受 faceUp/faceDown 干扰）。
+    /// 与设备方向同规则：landscape 交叉映射。
     init?(interfaceOrientation: UIInterfaceOrientation) {
         switch interfaceOrientation {
         case .portrait: self = .portrait
         case .portraitUpsideDown: self = .portraitUpsideDown
-        case .landscapeLeft: self = .landscapeLeft
-        case .landscapeRight: self = .landscapeRight
+        case .landscapeLeft: self = .landscapeRight
+        case .landscapeRight: self = .landscapeLeft
         default: return nil
         }
     }
