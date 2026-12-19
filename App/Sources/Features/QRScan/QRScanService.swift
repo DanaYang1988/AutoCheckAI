@@ -65,6 +65,9 @@ final class QRScanService: NSObject, AVCaptureMetadataOutputObjectsDelegate {
                     .code128, .code39, .code93,
                     .ean8, .ean13, .upce, .itf14, .interleaved2of5
                 ]
+                // ⚠️ 代理注册（真机"扫不出"根因）：不调用 setMetadataObjectsDelegate
+                // 则 metadataOutput 不派发任何识别结果，回调永远不会触发
+                metadataOutput.setMetadataObjectsDelegate(self, queue: .main)
                 session.commitConfiguration()
             } else {
                 session.commitConfiguration()
