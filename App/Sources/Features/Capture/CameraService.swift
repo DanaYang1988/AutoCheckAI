@@ -63,7 +63,10 @@ final class CameraService: NSObject, AVCapturePhotoCaptureDelegate {
 
     func makePreviewLayer() -> AVCaptureVideoPreviewLayer {
         let layer = AVCaptureVideoPreviewLayer(session: session)
-        layer.videoGravity = .resizeAspectFill
+        // resizeAspect（完整显示、上下留边）而非 aspectFill（裁切放大）：
+        // 归一化坐标与取景画面严格 1:1 对应——引导框/检测框/扫码区域才与
+        // 实际拍到的照片一致（aspectFill 会把画面边缘裁掉导致"视野不对"）
+        layer.videoGravity = .resizeAspect
         return layer
     }
 

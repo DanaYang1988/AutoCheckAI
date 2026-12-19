@@ -31,7 +31,8 @@ final class QRScanService: NSObject, AVCaptureMetadataOutputObjectsDelegate {
 
     func makePreviewLayer() -> AVCaptureVideoPreviewLayer {
         let layer = AVCaptureVideoPreviewLayer(session: session)
-        layer.videoGravity = .resizeAspectFill
+        // 完整显示（见 CameraService 注释：归一化坐标与取景画面 1:1 对应）
+        layer.videoGravity = .resizeAspect
         return layer
     }
 
@@ -47,7 +48,12 @@ final class QRScanService: NSObject, AVCaptureMetadataOutputObjectsDelegate {
             if session.canAddInput(input), session.canAddOutput(metadataOutput) {
                 session.addInput(input)
                 session.addOutput(metadataOutput)
-                metadataOutput.metadataObjectTypes = [.qr]
+                // 二维码 + 常用条形码（协议第 6 条二维码识别 + 用户要求增条形码）
+                metadataOutput.metadataObjectTypes = [
+                    .qr, .aztec, .pdf417, .dataMatrix,
+                    .code128, .code39, .code93,
+                    .ean8, .ean13, .upce, .itf14
+                ]
                 session.commitConfiguration()
             } else {
                 session.commitConfiguration()

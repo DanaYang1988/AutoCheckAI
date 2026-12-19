@@ -110,4 +110,53 @@ final class HuMomentsTests: XCTestCase {
         XCTAssertEqual(empty.similarity(to: empty), 1.0, accuracy: 1e-9)
         XCTAssertLessThan(empty.similarity(to: valid), 0.9)
     }
+
+    // MARK: - 轮廓选择策略（背景噪点过滤）
+
+    private func makeContour(points: [CGPoint], count: Int? = nil) -> AIContour {
+        AIContour(normalizedPoints: points, pointCount: count ?? points.count, aspectRatio: 1)
+    }
+
+    private func noisyPoints(count: Int, near corner: CGPoint) -> [CGPoint] {
+        (0..<count).map { i in
+            CGPoint(x: corner.x + Double(i % 7) * 0.01, y: corner.y + Double(i / 7) * 0.01)
+        }
+    }
+
+    @MainActor
+    func testContourSelectorPicksLargeCenteredContour() {
+        let part = squarePoints(scale: 0.6, offsetX: 0.2, offsetY: 0.2)
+        let contours = [
+            makeContour(points: noisyPoints(count: 30, near: CGPoint(x: 0.02, y: 0.02))), // 角落噪点
+            makeContour(points: noisyPoints(count: 40, near: CGPoint(x: 0.85, y: 0.85))), // 角落噪点
+            makeContour(points: part) // 中央大零件
+        ]
+        let selected = ContourSelector.selectPartContour(from: contours)
+        XCTAssertNotNil(selected)
+        XCTAssertEqual(selected!.count, part.count)
+        // 选中中央轮廓（首点匹配）
+        XCTAssertEqual(selected![0].x, part[0].x, accuracy: 1e-9)
+    }
+
+    @MainActor
+    func testContourSelectorRejectsTinyFragments() {
+        let contours = [
+            makeContour(points: noisyPoints(count: 20, near: CGPoint(x: 0.4, y: 0.4))), // 点数不足
+            makeContour(points: noisyPoints(count: 30, near: CGPoint(x: 0.05, y: 0.05))) // 面积太小
+        ]
+        XCTAssertNil(ContourSelector.selectPartContour(from: contours))
+    }
+
+    @MainActor
+    func testContourSelectorRejectsOffCenterLargeContour() {
+        // 大但严重偏角（中心距 > 0.30）→ 视为背景，拒绝
+        let offCenter = squarePoints(scale: 0.5, offsetX: 0.5, offsetY: 0.5)
+        let contours = [makeContour(points: offCenter)]
+        XCTAssertNil(ContourSelector.selectPartContour(from: contours))
+    }
+
+    @MainActor
+    func testContourSelectorEmptyInput() {
+        XCTAssertNil(ContourSelector.selectPartContour(from: []))
+    }
 }
