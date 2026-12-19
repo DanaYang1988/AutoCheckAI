@@ -98,7 +98,7 @@ xcodebuild -project AutoCheckAI.xcodeproj -scheme AutoCheckAI \
 | App 层编译 | ✅ macOS CI（Xcode 16.4 / iOS 18 模拟器） |
 | AppTests 全量（容器双模式/种子导入/分辨率门/vImage 金值对照/AI 管道 20 例） | ✅ 35/35（macOS CI，SHA 校验一致） |
 | 真实模型（检测） | ✅ PILOT 试点接入：`part-detector` 0.1.0-pilot（27 张试点图跑通流程；mAP50=0.94 为训练集同源评估，**非生产质量**；模型缺失时 App 明确提示并拒绝运行，绝不伪装识别成功） |
-| 真实模型（细分类） | 🔄 part-classifier 试点（相似件 111~222 对 top-K 候选，进行中） |
+| 真实模型（细分类） | 🔄 part-classifier 试点训练完成（相似件 111~222 对 top-K 候选；留出集 top1=0.889/9 张，低于生产门槛，跑通流程用；接入中） |
 | 轮廓比对（零训练真实算法） | ✅ Hu 不变矩 + Vision 轮廓 + 样张库（阈值按实现实测标定） |
 | 真机验收 | ☐ 待 Mac（见 `Docs/iphone-device-testing.md` 与 `Docs/device-verification-checklist.md` 21 项清单） |
 
