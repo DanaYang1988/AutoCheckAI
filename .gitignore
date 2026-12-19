@@ -22,3 +22,7 @@ Desktop.ini
 # 杂项
 *.swp
 *.orig
+
+# 本地 CI 产物下载目录（勿入库）
+ipa-*/
+ci-artifacts/
