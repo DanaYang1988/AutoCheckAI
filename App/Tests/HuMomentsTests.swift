@@ -32,6 +32,23 @@ final class HuMomentsTests: XCTestCase {
         }
     }
 
+    /// 方形周边密采样（点数 ≥ 24，通过 ContourSelector 的点数过滤）。
+    /// squarePoints 只有 4 个角点，进不了选择器——选择器测试须用本函数。
+    private func denseSquarePoints(scale: Double, offsetX: Double, offsetY: Double, count: Int = 40) -> [CGPoint] {
+        (0..<count).map { i in
+            let side = Double(i) / Double(count) * 4
+            let u = side - floor(side)
+            let p: CGPoint
+            switch Int(side) {
+            case 0: p = CGPoint(x: u, y: 0)
+            case 1: p = CGPoint(x: 1, y: u)
+            case 2: p = CGPoint(x: 1 - u, y: 1)
+            default: p = CGPoint(x: 0, y: 1 - u)
+            }
+            return CGPoint(x: p.x * scale + offsetX, y: p.y * scale + offsetY)
+        }
+    }
+
     // MARK: - 不变性
 
     @MainActor
@@ -125,7 +142,7 @@ final class HuMomentsTests: XCTestCase {
 
     @MainActor
     func testContourSelectorPicksLargeCenteredContour() {
-        let part = squarePoints(scale: 0.6, offsetX: 0.2, offsetY: 0.2)
+        let part = denseSquarePoints(scale: 0.6, offsetX: 0.2, offsetY: 0.2)
         let contours = [
             makeContour(points: noisyPoints(count: 30, near: CGPoint(x: 0.02, y: 0.02))), // 角落噪点
             makeContour(points: noisyPoints(count: 40, near: CGPoint(x: 0.85, y: 0.85))), // 角落噪点
@@ -150,7 +167,8 @@ final class HuMomentsTests: XCTestCase {
     @MainActor
     func testContourSelectorRejectsOffCenterLargeContour() {
         // 大但严重偏角（中心距 > 0.30）→ 视为背景，拒绝
-        let offCenter = squarePoints(scale: 0.5, offsetX: 0.5, offsetY: 0.5)
+        // 密采样方形：面积/点数均达标，唯一拒绝原因是中心偏移
+        let offCenter = denseSquarePoints(scale: 0.5, offsetX: 0.5, offsetY: 0.5)
         let contours = [makeContour(points: offCenter)]
         XCTAssertNil(ContourSelector.selectPartContour(from: contours))
     }
