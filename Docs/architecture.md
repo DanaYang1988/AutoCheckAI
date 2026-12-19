@@ -85,7 +85,7 @@
 - 问题文案用 `messageKey` 输出，App 层 L10n 映射中英双语文案
 - 相机权限拒绝、模型未配置、规则集非法等均有用户可见的错误态与恢复路径
 
-## 10. 阶段二 AI 识别架构（已实现，真实模型未接入）
+## 10. 阶段二 AI 识别架构（已实现，PILOT 试点模型已接入）
 
 - `App/Sources/AI/`：`AIInferenceService` 协议（检测/细分类/特征提取/轮廓，
   不支持的能力默认抛 `capabilityUnsupported`）、`ModelRegistry`（SwiftData 登记快照 +
@@ -101,3 +101,21 @@
 - 质量门与规则引擎**无需改动**——这正是识别/规则分离的收益
 - 真实模型接入 = 把训练导出的 `.mlmodelc` 放入 `App/Sources/Resources/Models/`
   并登记 `MLModelInfoEntity`，其余零代码改动
+- 试点状态（2026-12）：`part-detector` 0.1.0-pilot（YOLO11n，27 张试点图）+
+  `part-classifier` 0.1.0-pilot（yolo11n-cls，相似件 111~222 top-K 候选），
+  PILOT 车型闭环；模型自带 `Models/{name}-labels.txt` 为类别唯一事实源，
+  检测器与分类器加载时均校验规则集覆盖。试点模型仅跑通流程，非生产质量
+
+## 11. 轮廓比对模式（零训练真实算法）
+
+- `App/Sources/Features/ReferenceMatch/`：Hu 不变矩（平移/旋转/缩放不变）+ Vision
+  轮廓提取 + 标准样张库（`ReferenceSampleEntity`，样张照 + 轮廓点 JSON）
+- `ContourSelector` 从 Vision 轮廓中筛出"零件整体轮廓"（点数/面积/居中三重过滤，
+  纯函数可测）；相似度阈值按本实现实测标定（平移 0.91 / 缩放 0.78，栅格化混叠因素）
+- 无需训练数据，适合样张先行的零件；与 Core ML 检测链路互不依赖
+
+## 12. 采集模式（阶段三）
+
+- `App/Sources/Features/Collection/`：批量拍摄 + 手动标签 + 导出 ZIP（图片 + CSV +
+  manifest + SHA256 复核）+ 扫码按零件分文件夹（协议第 6 条）
+- 导出数据即训练集输入（`prepare_dataset.py` → labelme 标注 → `train_yolo.py`）
