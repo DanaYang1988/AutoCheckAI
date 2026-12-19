@@ -16,7 +16,10 @@ settings:
     # Xcode 16 新项目默认值：SwiftUI 视图/ViewModel 默认主线程隔离，避免 Swift 6 并发误报
     SWIFT_DEFAULT_ACTOR_ISOLATION: MainActor
     # 版本号约定：每次功能迭代递增（设置页与登录页可见），构建号每次打包 +1
-    MARKETING_VERSION: "0.4.0"
+    # 版本号机制：登录页/设置页从 Bundle 读取 CFBundleShortVersionString 显示，
+    # 迭代时只改这里（CFBundleVersion 同步 +1，爱思助手重装识别新构建）
+    CFBundleShortVersionString: "0.4.0"
+    CFBundleVersion: "4"
     CURRENT_PROJECT_VERSION: "1"
     ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
     ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
