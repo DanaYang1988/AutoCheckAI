@@ -88,7 +88,7 @@ xcodebuild -project AutoCheckAI.xcodeproj -scheme AutoCheckAI \
 
 - **阶段一（代码 + CI 验收完成，待真机验收）**：首页 Dashboard（开始检测/车型管理/零件库/检测记录）✔ 车型分组选择（白车身/总装）✔ 零件库（演示占位图/标准数量）✔ 相机采集（CameraService 独立封装：点击对焦/原图特写切换/拍摄提示/分辨率门）✔ 质量门 ✔ 图片预览 ✔ 结果页（检测框叠加 + 零件明细表 + 问题清单）✔ 规则模拟判断（8 演示场景，全程标注演示模式）✔ 历史记录（异常摘要/详情/快照渲染）✔ 模型版本管理 ✔ 中英双语 ✔
 - **阶段二（AI 架构 + CI 验收完成，真实模型未接入）**：`AIInferenceService` 协议（检测/细分类/特征提取/轮廓四能力，不支持明确报错）✔ 模型注册表（登记+标签文件+契约校验）✔ 输出解析器（NMS/softmax/embedding，NaN/Inf/越界/概率和异常一律拒绝）✔ Core ML 检测/分类/特征服务骨架 ✔ Vision 轮廓服务（真实可用）✔ 真实检测分支接入（模型缺失双语文案）✔ 模型自检（三段耗时）✔ 训练导出规范 `Docs/ai-training-pipeline.md` ✔
-- **阶段三（试点已跑通，真机标定待 Mac）**：现场数据采集（采集模式：批量拍摄/手动标签/导出 ZIP/扫码分文件夹）✔ 试点模型训练（PyTorch，27 张试点图，mAP50=0.94）✔ Core ML 导出（契约 v2：Windows 导出 ONNX → macOS CI 转 Core ML 编译）✔ 试点模型接入（PILOT 车型闭环 + 版本机制 0.3.0）✔ 轮廓比对模式（零训练真实算法）✔ 相似件细分类试点（part-classifier，进行中） 真机标定（质量门阈值等）☐ 百张级现场数据重训 ☐
+- **阶段三（试点已跑通，真机标定待 Mac）**：现场数据采集（采集模式：批量拍摄/手动标签/导出 ZIP/扫码分文件夹）✔ 试点模型训练（PyTorch，27 张试点图，mAP50=0.94）✔ Core ML 导出（Windows 导出 ONNX + macOS CI torch 前端转 Core ML 编译）✔ 试点模型接入（PILOT 车型闭环 + 版本机制 0.3.0）✔ 轮廓比对模式（零训练真实算法）✔ 相似件细分类试点（part-classifier，相似件 111~222 对）✔ 真机标定（质量门阈值等）☐ 百张级现场数据重训 ☐
 
 ### 验证状态
 
@@ -98,7 +98,7 @@ xcodebuild -project AutoCheckAI.xcodeproj -scheme AutoCheckAI \
 | App 层编译 | ✅ macOS CI（Xcode 16.4 / iOS 18 模拟器） |
 | AppTests 全量（容器双模式/种子导入/分辨率门/vImage 金值对照/AI 管道 20 例） | ✅ 35/35（macOS CI，SHA 校验一致） |
 | 真实模型（检测） | ✅ PILOT 试点接入：`part-detector` 0.1.0-pilot（27 张试点图跑通流程；mAP50=0.94 为训练集同源评估，**非生产质量**；模型缺失时 App 明确提示并拒绝运行，绝不伪装识别成功） |
-| 真实模型（细分类） | 🔄 part-classifier 试点训练完成（相似件 111~222 对 top-K 候选；留出集 top1=0.889/9 张，低于生产门槛，跑通流程用；接入中） |
+| 真实模型（细分类） | ✅ part-classifier 试点接入（相似件 111~222 对 top-K 候选；留出集 top1=0.889/9 张，低于生产门槛 0.95，跑通流程用；unknown 类为合成背景占位） |
 | 轮廓比对（零训练真实算法） | ✅ Hu 不变矩 + Vision 轮廓 + 样张库（阈值按实现实测标定） |
 | 真机验收 | ☐ 待 Mac（见 `Docs/iphone-device-testing.md` 与 `Docs/device-verification-checklist.md` 21 项清单） |
 
