@@ -1,6 +1,7 @@
 import AVFoundation
 import SwiftUI
 import SwiftData
+import UIKit
 
 /// 扫码页：相机实时扫码（模拟器降级为手动输入零件号）。
 /// 识别成功 → 自动匹配车型+零件 → 回调进入检测流程（协议：扫码自动调用对应零件检测程序）。
@@ -143,9 +144,18 @@ final class QRScanViewController: UIViewController {
     override func viewDidLoad() {
         super.viewDidLoad()
         view.backgroundColor = .black
+        // 方向同步：预览层 + 元数据连接方向跟随界面（与相机页同一修复）
+        NotificationCenter.default.addObserver(
+            self, selector: #selector(deviceOrientationChanged),
+            name: UIDevice.orientationDidChangeNotification, object: nil
+        )
         Task {
             await setup()
         }
+    }
+
+    deinit {
+        NotificationCenter.default.removeObserver(self)
     }
 
     override func viewWillAppear(_ animated: Bool) {
@@ -154,6 +164,7 @@ final class QRScanViewController: UIViewController {
             service.start()
             isStarted = true
         }
+        syncOrientation()
     }
 
     override func viewWillDisappear(_ animated: Bool) {
@@ -162,9 +173,32 @@ final class QRScanViewController: UIViewController {
         isStarted = false
     }
 
+    override func viewWillTransition(to size: CGSize, with coordinator: UIViewControllerTransitionCoordinator) {
+        super.viewWillTransition(to: size, with: coordinator)
+        coordinator.animate(alongsideTransition: nil) { [weak self] _ in
+            self?.syncOrientation()
+        }
+    }
+
     override func viewDidLayoutSubviews() {
         super.viewDidLayoutSubviews()
         previewLayer?.frame = view.bounds
+    }
+
+    @objc private func deviceOrientationChanged() {
+        syncOrientation()
+    }
+
+    private func syncOrientation() {
+        guard let previewLayer else { return }
+        let orientation: AVCaptureVideoOrientation? =
+            (view.window?.windowScene?.interfaceOrientation).flatMap(AVCaptureVideoOrientation.init(interfaceOrientation:))
+            ?? UIDevice.current.orientation.flatMap(AVCaptureVideoOrientation.init(deviceOrientation:))
+        guard let orientation else { return }
+        if let connection = previewLayer.connection, connection.isVideoOrientationSupported {
+            connection.videoOrientation = orientation
+        }
+        service.setVideoOrientation(orientation)
     }
 
     private func setup() async {

@@ -172,6 +172,81 @@ final class AIPipelineTests: XCTestCase {
         XCTAssertEqual(batch.detections[1].partID.rawValue, "unknown")
     }
 
+    @MainActor
+    func testAdapterUnmapsLetterboxedBoxes() {
+        // 原图 1280×960 → 640×640 画布：scale=0.5，dx=0，dy=(640-480)/2=80
+        let geometry = ImageUtils.letterbox(imageWidth: 1280, imageHeight: 960, targetWidth: 640, targetHeight: 640)
+        XCTAssertEqual(geometry.scale, 0.5, accuracy: 1e-9)
+        XCTAssertEqual(geometry.dx, 0, accuracy: 1e-9)
+        XCTAssertEqual(geometry.dy, 80, accuracy: 1e-9)
+
+        // 画布内一个框（贴入区域中央附近）→ 反变换回原图归一化坐标
+        let result = AIDetectionResult(
+            instances: [
+                AIInstance(
+                    className: "111",
+                    confidence: 0.9,
+                    box: CGRect(x: 0.25, y: 0.3, width: 0.5, height: 0.4),
+                    candidates: [],
+                    mask: nil,
+                    embedding: nil
+                )
+            ],
+            modelVersion: "part-detector-0.1.0-pilot",
+            preprocessMs: 0,
+            inferenceMs: 0,
+            postprocessMs: 0
+        )
+        let batch = AIAdapter.detectionBatch(
+            from: result,
+            modelVersion: "part-detector-0.1.0-pilot",
+            isDemo: false,
+            letterbox: geometry,
+            imageWidth: 1280,
+            imageHeight: 960
+        )
+        XCTAssertEqual(batch.detections.count, 1)
+        // px = (0.25*640-0)/0.5 = 320 → 320/1280 = 0.25
+        XCTAssertEqual(batch.detections[0].box.x, 0.25, accuracy: 1e-9)
+        // py = (0.3*640-80)/0.5 = 224 → 224/960 ≈ 0.23333
+        XCTAssertEqual(batch.detections[0].box.y, 224.0 / 960.0, accuracy: 1e-9)
+        // pw = 0.5*640/0.5 = 640 → 640/1280 = 0.5
+        XCTAssertEqual(batch.detections[0].box.width, 0.5, accuracy: 1e-9)
+        // ph = 0.4*640/0.5 = 512 → 512/960 ≈ 0.53333
+        XCTAssertEqual(batch.detections[0].box.height, 512.0 / 960.0, accuracy: 1e-9)
+    }
+
+    @MainActor
+    func testAdapterClampsBoxesOutsideLetterboxedRegion() {
+        // 模型框超出贴入区域（落在灰条上）→ 钳制到原图 [0,1]，不产生负坐标
+        let geometry = ImageUtils.letterbox(imageWidth: 1280, imageHeight: 960, targetWidth: 640, targetHeight: 640)
+        let result = AIDetectionResult(
+            instances: [
+                AIInstance(
+                    className: "111",
+                    confidence: 0.9,
+                    box: CGRect(x: -0.2, y: -0.2, width: 2.0, height: 2.0),
+                    candidates: [],
+                    mask: nil,
+                    embedding: nil
+                )
+            ],
+            modelVersion: "m",
+            preprocessMs: 0,
+            inferenceMs: 0,
+            postprocessMs: 0
+        )
+        let batch = AIAdapter.detectionBatch(
+            from: result, modelVersion: "m", isDemo: false,
+            letterbox: geometry, imageWidth: 1280, imageHeight: 960
+        )
+        let box = batch.detections[0].box
+        XCTAssertEqual(box.x, 0, accuracy: 1e-9)
+        XCTAssertEqual(box.y, 0, accuracy: 1e-9)
+        XCTAssertEqual(box.width, 1, accuracy: 1e-9)
+        XCTAssertEqual(box.height, 1, accuracy: 1e-9)
+    }
+
     // MARK: - 注册表：模型缺失提示
 
     @MainActor

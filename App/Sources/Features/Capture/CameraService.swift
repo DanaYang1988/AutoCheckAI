@@ -120,6 +120,18 @@ final class CameraService: NSObject, AVCapturePhotoCaptureDelegate {
         }
     }
 
+    // MARK: - 方向同步（真机"视野不对"根因修复）
+
+    /// 预览层与拍摄连接方向须随界面方向更新，否则画面旋转错位、照片 EXIF 方向错误。
+    /// 调用方（CameraViewController）在界面旋转时回调。
+    func setVideoOrientation(_ orientation: AVCaptureVideoOrientation) {
+        sessionQueue.async { [photoOutput] in
+            if let connection = photoOutput.connection(with: .video), connection.isVideoOrientationSupported {
+                connection.videoOrientation = orientation
+            }
+        }
+    }
+
     // MARK: - 拍照（async/await，delegate 回调桥接）
 
     func capturePhoto() async throws -> Data {
@@ -196,5 +208,29 @@ final class CameraService: NSObject, AVCapturePhotoCaptureDelegate {
             device.videoZoomFactor = clamped
             device.unlockForConfiguration()
         } catch {}
+    }
+}
+
+extension AVCaptureVideoOrientation {
+    /// 设备方向 → 拍摄方向（同名映射；faceUp/faceDown/unknown 返回 nil，调用方保持上次有效值）
+    init?(deviceOrientation: UIDeviceOrientation) {
+        switch deviceOrientation {
+        case .portrait: self = .portrait
+        case .portraitUpsideDown: self = .portraitUpsideDown
+        case .landscapeLeft: self = .landscapeLeft
+        case .landscapeRight: self = .landscapeRight
+        default: return nil
+        }
+    }
+
+    /// 界面方向 → 拍摄方向（SwiftUI 容器内更可靠，不受 faceUp/faceDown 干扰）
+    init?(interfaceOrientation: UIInterfaceOrientation) {
+        switch interfaceOrientation {
+        case .portrait: self = .portrait
+        case .portraitUpsideDown: self = .portraitUpsideDown
+        case .landscapeLeft: self = .landscapeLeft
+        case .landscapeRight: self = .landscapeRight
+        default: return nil
+        }
     }
 }

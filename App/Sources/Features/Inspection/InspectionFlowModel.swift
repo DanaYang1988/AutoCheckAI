@@ -145,7 +145,20 @@ final class InspectionFlowModel {
             )
         }
 
-        return AIAdapter.detectionBatch(from: result, modelVersion: detectorBundle.version, isDemo: false)
+        // 检测框反变换：模型输出为 640×640 画布（letterbox 等比例填充）归一化坐标，
+        // 须映射回原图坐标（否则框整体偏移）——几何与像素缓冲创建同一份参数
+        let geometry = ImageUtils.letterbox(
+            imageWidth: cgImage.width, imageHeight: cgImage.height,
+            targetWidth: AIModelCatalog.detectorInputSize, targetHeight: AIModelCatalog.detectorInputSize
+        )
+        return AIAdapter.detectionBatch(
+            from: result,
+            modelVersion: detectorBundle.version,
+            isDemo: false,
+            letterbox: geometry,
+            imageWidth: cgImage.width,
+            imageHeight: cgImage.height
+        )
     }
 
     /// AIInferenceError → 双语文案 key

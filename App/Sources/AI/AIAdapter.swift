@@ -8,7 +8,25 @@ import AutoCheckCore
 /// 归一化（1/255、RGB）由 Core ML 模型内预处理层完成（导出规范见训练文档），
 /// 此处的职责仅是尺寸与像素格式。
 enum ImageUtils {
-    /// CGImage → CVPixelBuffer（BGRA，Core ML 模型会自动按配置转换）
+    /// Letterbox 几何（等比例填充的缩放与偏移，供像素缓冲绘制与检测框反变换共用）
+    static func letterbox(imageWidth: Int, imageHeight: Int, targetWidth: Int, targetHeight: Int) -> LetterboxTransform {
+        let scale = min(CGFloat(targetWidth) / CGFloat(imageWidth), CGFloat(targetHeight) / CGFloat(imageHeight))
+        let drawW = CGFloat(imageWidth) * scale
+        let drawH = CGFloat(imageHeight) * scale
+        return LetterboxTransform(
+            scale: scale,
+            dx: (CGFloat(targetWidth) - drawW) / 2,
+            dy: (CGFloat(targetHeight) - drawH) / 2,
+            canvasWidth: CGFloat(targetWidth),
+            canvasHeight: CGFloat(targetHeight)
+        )
+    }
+
+    /// CGImage → CVPixelBuffer（BGRA，Core ML 模型会自动按配置转换）。
+    /// **等比例填充（letterbox）**：长边贴合目标尺寸、短边灰条补齐（灰度 114，
+    /// YOLO 惯例）——训练契约"App 负责 resize（等比例填充到目标尺寸）"。
+    /// 直接拉伸到正方形会改变零件长宽比，导致真机检测框偏移/误检。
+    /// 检测框反变换参数与绘制用同一份 letterbox 几何（见 AIAdapter.unmapBox）。
     static func pixelBuffer(from cgImage: CGImage, width: Int, height: Int) -> CVPixelBuffer? {
         var pixelBuffer: CVPixelBuffer?
         let attributes: [CFString: Any] = [
@@ -36,7 +54,18 @@ enum ImageUtils {
             space: CGColorSpaceCreateDeviceRGB(),
             bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue
         ) else { return nil }
-        context.draw(cgImage, in: CGRect(x: 0, y: 0, width: width, height: height))
+
+        // 灰底（YOLO letterbox 惯例 114）
+        context.setFillColor(gray: 114.0 / 255.0, alpha: 1)
+        context.fill(CGRect(x: 0, y: 0, width: width, height: height))
+
+        let geometry = letterbox(
+            imageWidth: cgImage.width, imageHeight: cgImage.height,
+            targetWidth: width, targetHeight: height
+        )
+        let drawW = CGFloat(cgImage.width) * geometry.scale
+        let drawH = CGFloat(cgImage.height) * geometry.scale
+        context.draw(cgImage, in: CGRect(x: geometry.dx, y: geometry.dy, width: drawW, height: drawH))
         return buffer
     }
 
@@ -63,6 +92,21 @@ enum ImageUtils {
     }
 }
 
+/// Letterbox（等比例填充）几何参数：模型输入画布 ↔ 原图坐标的反变换。
+/// 训练契约（Docs/ai-training-pipeline.md 第 3 节）：App 负责等比例填充到目标尺寸，
+/// 模型输出框为**模型输入画布**的归一化坐标——必须反变换回原图坐标，
+/// 否则检测框会在原图上整体偏移（真机框画歪的隐蔽来源）。
+struct LetterboxTransform: Sendable {
+    /// 缩放系数（原图边长 → 画布贴入边长）
+    var scale: CGFloat
+    /// 贴入位置偏移（画布像素坐标）
+    var dx: CGFloat
+    var dy: CGFloat
+    /// 模型输入画布尺寸（像素）
+    var canvasWidth: CGFloat
+    var canvasHeight: CGFloat
+}
+
 /// AI 输出 → Core 检测批适配器（识别层输出进规则引擎的桥梁）。
 ///
 /// 转换规则（与 Docs/ai-training-pipeline.md 第 3 节一致）：
@@ -71,22 +115,33 @@ enum ImageUtils {
 /// - 未知零件（"unknown" 类/不在规则集中的类别）原样透传，由引擎的
 ///   wrongPart/extraPart 逻辑承担"拒识"语义——识别层不擅自丢弃
 /// - 分割掩码/特征向量不进 DetectionBatch（Core 冻结），由调用方另行消费
+/// - letterbox 参数非空时：模型输入画布归一化框 → 原图像素坐标 → 原图归一化框
+///  （越界钳制到 [0,1]）；参数为空（演示/测试）保持原值透传
 enum AIAdapter {
     static func detectionBatch(
         from result: AIDetectionResult,
         modelVersion: String,
-        isDemo: Bool = false
+        isDemo: Bool = false,
+        letterbox: LetterboxTransform? = nil,
+        imageWidth: Int = 0,
+        imageHeight: Int = 0
     ) -> DetectionBatch {
         let detections = result.instances.map { instance in
-            PartDetection(
-                partID: PartID(instance.className),
-                confidence: instance.confidence,
-                box: BoundingBox(
+            let box: BoundingBox
+            if let letterbox, imageWidth > 0, imageHeight > 0 {
+                box = Self.unmapBox(instance.box, letterbox: letterbox, imageWidth: imageWidth, imageHeight: imageHeight)
+            } else {
+                box = BoundingBox(
                     x: Double(instance.box.minX),
                     y: Double(instance.box.minY),
                     width: Double(instance.box.width),
                     height: Double(instance.box.height)
-                ),
+                )
+            }
+            return PartDetection(
+                partID: PartID(instance.className),
+                confidence: instance.confidence,
+                box: box,
                 candidates: instance.candidates.map {
                     DetectionCandidate(partID: PartID($0.className), confidence: $0.confidence)
                 },
@@ -96,5 +151,18 @@ enum AIAdapter {
             )
         }
         return DetectionBatch(detections: detections, modelVersion: modelVersion, isDemo: isDemo)
+    }
+
+    /// 画布归一化框 → 原图归一化框（左上原点，越界钳制）
+    static func unmapBox(_ box: CGRect, letterbox: LetterboxTransform, imageWidth: Int, imageHeight: Int) -> BoundingBox {
+        let px = (box.minX * letterbox.canvasWidth - letterbox.dx) / letterbox.scale
+        let py = (box.minY * letterbox.canvasHeight - letterbox.dy) / letterbox.scale
+        let pw = box.width * letterbox.canvasWidth / letterbox.scale
+        let ph = box.height * letterbox.canvasHeight / letterbox.scale
+        let nx = min(max(px / CGFloat(imageWidth), 0), 1)
+        let ny = min(max(py / CGFloat(imageHeight), 0), 1)
+        let nw = min(max(pw / CGFloat(imageWidth), 0), 1 - nx)
+        let nh = min(max(ph / CGFloat(imageHeight), 0), 1 - ny)
+        return BoundingBox(x: Double(nx), y: Double(ny), width: Double(nw), height: Double(nh))
     }
 }

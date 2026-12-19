@@ -9,6 +9,8 @@ import Vision
 struct ReferenceMatchService: Sendable {
     /// 从图像提取轮廓点（同步实现：Vision 的 perform 本身是同步 API，
     /// 避免 CVPixelBuffer 跨 async 边界的 Sendable 数据竞争诊断）。
+    /// 坐标/子路径处理与 VisionContourService.makeContour 同约定：
+    /// Y 翻转（左下→左上原点）+ 最长子路径（消除乱线）+ 实际点数。
     /// 轮廓选择策略见 ContourSelector——直接"取最大轮廓"会抓到背景噪点（轮廓乱码）。
     static func extractContourPoints(from pixelBuffer: CVPixelBuffer) throws -> [CGPoint] {
         let request = VNDetectContoursRequest()
@@ -18,11 +20,7 @@ struct ReferenceMatchService: Sendable {
         let handler = VNImageRequestHandler(cvPixelBuffer: pixelBuffer, options: [:])
         try handler.perform([request])
         let contours = (request.results ?? []).map { observation in
-            AIContour(
-                normalizedPoints: observation.normalizedPath.points(),
-                pointCount: observation.contourCount,
-                aspectRatio: 1
-            )
+            VisionContourService.makeContour(observation: observation)
         }
         guard let selected = ContourSelector.selectPartContour(from: contours) else {
             throw AIInferenceError.inferenceFailed("未提取到有效轮廓（请保证零件完整、背景干净）")

@@ -43,16 +43,27 @@ final class QRScanService: NSObject, AVCaptureMetadataOutputObjectsDelegate {
               let input = try? AVCaptureDeviceInput(device: device) else {
             throw CameraServiceError.deviceUnsupported
         }
+        // 连续自动对焦 + 自动曝光：近距扫码不配对焦会画面模糊读不出（真机反馈根因之一）
+        try? device.lockForConfiguration()
+        if device.isFocusModeSupported(.continuousAutoFocus) {
+            device.focusMode = .continuousAutoFocus
+        }
+        if device.isExposureModeSupported(.continuousAutoExposure) {
+            device.exposureMode = .continuousAutoExposure
+        }
+        device.unlockForConfiguration()
         sessionQueue.async { [session, metadataOutput] in
             session.beginConfiguration()
             if session.canAddInput(input), session.canAddOutput(metadataOutput) {
                 session.addInput(input)
                 session.addOutput(metadataOutput)
-                // 二维码 + 常用条形码（协议第 6 条二维码识别 + 用户要求增条形码）
+                // 扫码对分辨率不敏感，photo 预设与相机页取景一致（4:3），便于对框
+                session.sessionPreset = .photo
+                // 二维码 + 常用工业条形码（协议第 6 条二维码识别 + 用户要求增条形码）
                 metadataOutput.metadataObjectTypes = [
                     .qr, .aztec, .pdf417, .dataMatrix,
                     .code128, .code39, .code93,
-                    .ean8, .ean13, .upce, .itf14
+                    .ean8, .ean13, .upce, .itf14, .interleaved2of5
                 ]
                 session.commitConfiguration()
             } else {
@@ -60,6 +71,17 @@ final class QRScanService: NSObject, AVCaptureMetadataOutputObjectsDelegate {
             }
         }
         isConfigured = true
+    }
+
+    /// 元数据连接方向与界面方向对齐：1D 条形码（code128/ean13 等）对帧方向敏感，
+    /// 连接方向错位会导致横排条码读不出——与预览层方向同步更新（真机反馈根因之二）。
+    func setVideoOrientation(_ orientation: AVCaptureVideoOrientation) {
+        sessionQueue.async { [metadataOutput] in
+            if let connection = metadataOutput.connection(with: .metadata),
+               connection.isVideoOrientationSupported {
+                connection.videoOrientation = orientation
+            }
+        }
     }
 
     func start() {

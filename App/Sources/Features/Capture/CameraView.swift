@@ -47,9 +47,18 @@ final class CameraViewController: UIViewController {
     override func viewDidLoad() {
         super.viewDidLoad()
         view.backgroundColor = .black
+        // 方向同步（真机"视野不对"根因）：预览层连接方向不跟随界面旋转会画面错位
+        NotificationCenter.default.addObserver(
+            self, selector: #selector(deviceOrientationChanged),
+            name: UIDevice.orientationDidChangeNotification, object: nil
+        )
         Task {
             await setup()
         }
+    }
+
+    deinit {
+        NotificationCenter.default.removeObserver(self)
     }
 
     override func viewWillAppear(_ animated: Bool) {
@@ -58,6 +67,7 @@ final class CameraViewController: UIViewController {
             service.start()
             isStarted = true
         }
+        syncOrientation()
     }
 
     override func viewWillDisappear(_ animated: Bool) {
@@ -66,9 +76,34 @@ final class CameraViewController: UIViewController {
         isStarted = false
     }
 
+    override func viewWillTransition(to size: CGSize, with coordinator: UIViewControllerTransitionCoordinator) {
+        super.viewWillTransition(to: size, with: coordinator)
+        coordinator.animate(alongsideTransition: nil) { [weak self] _ in
+            self?.syncOrientation()
+        }
+    }
+
     override func viewDidLayoutSubviews() {
         super.viewDidLayoutSubviews()
         previewLayer?.frame = view.bounds
+    }
+
+    @objc private func deviceOrientationChanged() {
+        syncOrientation()
+    }
+
+    /// 预览层 + 拍摄连接方向与当前界面方向对齐（与系统相机表现一致）。
+    /// 优先取界面方向（可靠）；取不到时退回设备方向；两者都无效保持上次值。
+    private func syncOrientation() {
+        guard let previewLayer else { return }
+        let orientation: AVCaptureVideoOrientation? =
+            (view.window?.windowScene?.interfaceOrientation).flatMap(AVCaptureVideoOrientation.init(interfaceOrientation:))
+            ?? UIDevice.current.orientation.flatMap(AVCaptureVideoOrientation.init(deviceOrientation:))
+        guard let orientation else { return }
+        if let connection = previewLayer.connection, connection.isVideoOrientationSupported {
+            connection.videoOrientation = orientation
+        }
+        service.setVideoOrientation(orientation)
     }
 
     /// SwiftUI 绑定变化入口：快门/对焦/变焦
