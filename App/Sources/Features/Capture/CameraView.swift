@@ -98,7 +98,7 @@ final class CameraViewController: UIViewController {
         guard let previewLayer else { return }
         let orientation: AVCaptureVideoOrientation? =
             (view.window?.windowScene?.interfaceOrientation).flatMap(AVCaptureVideoOrientation.init(interfaceOrientation:))
-            ?? UIDevice.current.orientation.flatMap(AVCaptureVideoOrientation.init(deviceOrientation:))
+            ?? AVCaptureVideoOrientation(deviceOrientation: UIDevice.current.orientation)
         guard let orientation else { return }
         if let connection = previewLayer.connection, connection.isVideoOrientationSupported {
             connection.videoOrientation = orientation
