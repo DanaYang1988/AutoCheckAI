@@ -56,31 +56,46 @@ jobs:
               context.add(res, node.name)
           torch_ops._cast = _patched_cast
 
+          import torch
           from ultralytics import YOLO
           model = YOLO("training-export/best.pt")
           path = model.export(format="coreml", nms=True, imgsz=640, int8=False)
           print("检测器 Core ML 导出完成:", path)
 
-          # 分类器：ultralytics cls 导出（softmax [1,C]），输出名按 App 契约改为 probs
+          # 分类器：不走 ultralytics cls 导出——其 ClassifierConfig 输出为
+          # classLabel(字符串)+classLabel_probs(字典)，且 ImageType 只写 scale=1/255
+          # 无 mean/std（与训练预处理不一致），均不符合 App 契约（multiArray probs +
+          # 模型内 ImageNet 归一化）。改为手动 trace + softmax 包装：
+          # 归一化精确逐通道烘焙进图，ImageType 仅负责像素格式转换，输出命名 probs。
           cls = YOLO("training-export/best-cls.pt")
-          cls_path = cls.export(format="coreml", imgsz=224)
-          print("分类器 Core ML 导出完成:", cls_path)
+          net = cls.model.model
 
-          spec = ct.utils.load_spec(str(cls_path))
-          probs_out = None
-          for out in spec.description.output:
-              if out.type.HasField("multiArrayType"):
-                  probs_out = out
-                  break
-          if probs_out is None:
-              raise RuntimeError("分类器未找到 multiArray 概率输出")
-          if probs_out.name != "probs":
-              print(f"输出重命名: {probs_out.name} -> probs")
-              probs_out.name = "probs"
-          # 移除字符串标签输出（App 只看 probs，避免歧义）
-          spec.description.output[:] = [o for o in spec.description.output if o.name == "probs"]
-          ct.models.MLModel(spec).save("training-export/part-classifier.mlmodel")
-          print("part-classifier.mlmodel 已保存（输出名 probs）")
+          class SoftmaxWrapper(torch.nn.Module):
+              def __init__(self, net):
+                  super().__init__()
+                  self.net = net
+                  self.mean = torch.tensor([0.485, 0.456, 0.406]).view(1, 3, 1, 1)
+                  self.std = torch.tensor([0.229, 0.224, 0.225]).view(1, 3, 1, 1)
+
+              def forward(self, x):
+                  x = x / 255.0
+                  x = (x - self.mean) / self.std
+                  return torch.softmax(self.net(x), dim=1)
+
+          traced = torch.jit.trace(
+              SoftmaxWrapper(net.eval()), torch.rand(1, 3, 224, 224),
+              strict=False, check_trace=False
+          )
+          cls_ml = ct.convert(
+              traced,
+              inputs=[ct.ImageType(name="image", shape=(1, 3, 224, 224),
+                                   scale=1.0, color_layout=ct.colorlayout.RGB)],
+              outputs=[ct.TensorType(name="probs")],
+              convert_to="mlprogram",
+              compute_precision=ct.precision.FLOAT32,
+          )
+          cls_ml.save("training-export/part-classifier.mlmodel")
+          print("part-classifier.mlmodel 已保存（输出名 probs，模型内 ImageNet 归一化）")
           EOF
           ls -la training-export/
 
