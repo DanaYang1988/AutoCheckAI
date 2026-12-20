@@ -208,6 +208,8 @@ final class QRScanViewController: UIViewController {
     override func viewDidLayoutSubviews() {
         super.viewDidLayoutSubviews()
         previewLayer?.frame = view.bounds
+        // 布局尺寸变化 = 旋转已发生：兜底再同步一次
+        syncOrientation()
     }
 
     @objc private func deviceOrientationChanged() {
@@ -216,21 +218,14 @@ final class QRScanViewController: UIViewController {
 
     private func syncOrientation() {
         guard let previewLayer else { return }
-        var orientation = (view.window?.windowScene?.interfaceOrientation)
-            .flatMap(AVCaptureVideoOrientation.init(interfaceOrientation:))
-        if orientation == nil {
-            switch UIDevice.current.orientation {
-            case .portrait, .portraitUpsideDown: orientation = .portrait
-            case .landscapeLeft: orientation = .landscapeRight
-            case .landscapeRight: orientation = .landscapeLeft
-            default: orientation = nil
-            }
+        let angle: CGFloat? =
+            (view.window?.windowScene?.interfaceOrientation)?.videoRotationAngle
+            ?? UIDevice.current.orientation.videoRotationAngle
+        guard let angle else { return }
+        if let connection = previewLayer.connection, connection.isVideoRotationAngleSupported(angle) {
+            connection.videoRotationAngle = angle
         }
-        guard let orientation else { return }
-        if let connection = previewLayer.connection, connection.isVideoOrientationSupported {
-            connection.videoOrientation = orientation
-        }
-        service.setVideoOrientation(orientation)
+        service.setVideoRotationAngle(angle)
     }
 
     private func setup() async {

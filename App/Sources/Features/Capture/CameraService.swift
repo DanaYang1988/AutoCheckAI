@@ -122,12 +122,13 @@ final class CameraService: NSObject, AVCapturePhotoCaptureDelegate {
 
     // MARK: - 方向同步（真机"视野不对"根因修复）
 
-    /// 预览层与拍摄连接方向须随界面方向更新，否则画面旋转错位、照片 EXIF 方向错误。
-    /// 调用方（CameraViewController）在界面旋转时回调。
-    func setVideoOrientation(_ orientation: AVCaptureVideoOrientation) {
+    /// 拍摄连接旋转角（iOS 17 videoRotationAngle：顺时针旋转角度，
+    /// 0=主屏按钮在右的横屏[传感器原生]、90=竖屏、180=按钮在左横屏、270=倒置竖屏）。
+    /// 角度直给，规避 videoOrientation 枚举与界面/设备方向枚举的 landscape 交叉歧义。
+    func setVideoRotationAngle(_ angle: CGFloat) {
         sessionQueue.async { [photoOutput] in
-            if let connection = photoOutput.connection(with: .video), connection.isVideoOrientationSupported {
-                connection.videoOrientation = orientation
+            if let connection = photoOutput.connection(with: .video), connection.isVideoRotationAngleSupported(angle) {
+                connection.videoRotationAngle = angle
             }
         }
     }
@@ -211,31 +212,31 @@ final class CameraService: NSObject, AVCapturePhotoCaptureDelegate {
     }
 }
 
-extension AVCaptureVideoOrientation {
-    /// 设备方向 → 拍摄方向。
-    /// ⚠️ landscape 两个枚举方向定义**交叉**（UIDeviceOrientation.landscapeLeft =
-    /// 主屏按钮在右；AVCaptureVideoOrientation.landscapeRight = 主屏按钮在右），
-    /// 同名映射会把横屏预览转 180°（真机"视角是反的"根因，Apple AVCam 样例
-    /// 用 rawValue 直接映射正是这个交叉关系）。
-    /// faceUp/faceDown/unknown 返回 nil，调用方保持上次有效值。
-    init?(deviceOrientation: UIDeviceOrientation) {
-        switch deviceOrientation {
-        case .portrait: self = .portrait
-        case .portraitUpsideDown: self = .portraitUpsideDown
-        case .landscapeLeft: self = .landscapeRight
-        case .landscapeRight: self = .landscapeLeft
+extension UIInterfaceOrientation {
+    /// 界面方向 → 视频旋转角（顺时针度数）。
+    /// 0=landscapeLeft（主屏按钮在右，背摄传感器原生方向）、90=portrait、
+    /// 180=landscapeRight、270=portraitUpsideDown；unknown 返回 nil。
+    /// 角度映射为直接定义，规避 AVCaptureVideoOrientation 枚举的 landscape 交叉歧义。
+    var videoRotationAngle: CGFloat? {
+        switch self {
+        case .landscapeLeft: return 0
+        case .portrait: return 90
+        case .landscapeRight: return 180
+        case .portraitUpsideDown: return 270
         default: return nil
         }
     }
+}
 
-    /// 界面方向 → 拍摄方向（SwiftUI 容器内更可靠，不受 faceUp/faceDown 干扰）。
-    /// 与设备方向同规则：landscape 交叉映射。
-    init?(interfaceOrientation: UIInterfaceOrientation) {
-        switch interfaceOrientation {
-        case .portrait: self = .portrait
-        case .portraitUpsideDown: self = .portraitUpsideDown
-        case .landscapeLeft: self = .landscapeRight
-        case .landscapeRight: self = .landscapeLeft
+extension UIDeviceOrientation {
+    /// 设备方向 → 视频旋转角（顺时针度数）。与界面方向同角度表；
+    /// faceUp/faceDown/unknown 返回 nil，调用方保持上次有效值。
+    var videoRotationAngle: CGFloat? {
+        switch self {
+        case .landscapeLeft: return 0
+        case .portrait: return 90
+        case .landscapeRight: return 180
+        case .portraitUpsideDown: return 270
         default: return nil
         }
     }

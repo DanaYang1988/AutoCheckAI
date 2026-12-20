@@ -88,6 +88,8 @@ final class CameraViewController: UIViewController {
     override func viewDidLayoutSubviews() {
         super.viewDidLayoutSubviews()
         previewLayer?.frame = view.bounds
+        // 布局尺寸变化 = 旋转已发生：兜底再同步一次（旋转事件的最后保险）
+        syncOrientation()
     }
 
     @objc private func deviceOrientationChanged() {
@@ -95,26 +97,44 @@ final class CameraViewController: UIViewController {
     }
 
     /// 预览层 + 拍摄连接方向与当前界面方向对齐（与系统相机表现一致）。
-    /// 优先取界面方向（可靠）；取不到时退回设备方向，其中 portraitUpsideDown
-    /// 视为 portrait（iPad 界面从不呈现倒置竖屏，真机"竖起来也反"的根因）；
-    /// 两者都无效保持上次值。
+    /// 用 iOS 17 videoRotationAngle 角度直给（0/90/180/270），规避枚举交叉歧义；
+    /// 界面方向优先，设备方向兜底，两者都无效保持上次值。
     private func syncOrientation() {
         guard let previewLayer else { return }
-        var orientation = (view.window?.windowScene?.interfaceOrientation)
-            .flatMap(AVCaptureVideoOrientation.init(interfaceOrientation:))
-        if orientation == nil {
-            switch UIDevice.current.orientation {
-            case .portrait, .portraitUpsideDown: orientation = .portrait
-            case .landscapeLeft: orientation = .landscapeRight
-            case .landscapeRight: orientation = .landscapeLeft
-            default: orientation = nil
-            }
+        let angle: CGFloat? =
+            (view.window?.windowScene?.interfaceOrientation)?.videoRotationAngle
+            ?? UIDevice.current.orientation.videoRotationAngle
+        guard let angle else { return }
+        if let connection = previewLayer.connection, connection.isVideoRotationAngleSupported(angle) {
+            connection.videoRotationAngle = angle
         }
-        guard let orientation else { return }
-        if let connection = previewLayer.connection, connection.isVideoOrientationSupported {
-            connection.videoOrientation = orientation
+        service.setVideoRotationAngle(angle)
+        updateDebugLabel(angle: angle)
+    }
+
+    // MARK: - 方向调试角标（临时，真机排查用；0.4.7 版内置，确认后移除）
+
+    private var debugLabel: UILabel?
+
+    private func updateDebugLabel(angle: CGFloat) {
+        let ui = view.window?.windowScene?.interfaceOrientation
+        let text = "IFC=\(ui.map(String.init(describing:)) ?? "-") ANG=\(Int(angle)) B=\(Int(view.bounds.width))x\(Int(view.bounds.height))"
+        if debugLabel == nil {
+            let label = UILabel()
+            label.font = .systemFont(ofSize: 11, weight: .bold)
+            label.textColor = .white
+            label.backgroundColor = UIColor.black.withAlphaComponent(0.55)
+            label.layer.cornerRadius = 4
+            label.layer.masksToBounds = true
+            label.translatesAutoresizingMaskIntoConstraints = false
+            view.addSubview(label)
+            NSLayoutConstraint.activate([
+                label.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 8),
+                label.bottomAnchor.constraint(equalTo: view.bottomAnchor, constant: -8)
+            ])
+            debugLabel = label
         }
-        service.setVideoOrientation(orientation)
+        debugLabel?.text = text
     }
 
     /// SwiftUI 绑定变化入口：快门/对焦/变焦

@@ -10,23 +10,24 @@ final class CameraContourHelperTests: XCTestCase {
 
     // MARK: - 方向映射
 
-    func testDeviceOrientationMapping() {
-        XCTAssertEqual(AVCaptureVideoOrientation(deviceOrientation: .portrait), .portrait)
-        XCTAssertEqual(AVCaptureVideoOrientation(deviceOrientation: .portraitUpsideDown), .portraitUpsideDown)
-        // landscape 交叉映射（两枚举的 landscapeLeft/Right 定义相反，Apple AVCam 同款）
-        XCTAssertEqual(AVCaptureVideoOrientation(deviceOrientation: .landscapeLeft), .landscapeRight)
-        XCTAssertEqual(AVCaptureVideoOrientation(deviceOrientation: .landscapeRight), .landscapeLeft)
+    func testDeviceOrientationRotationAngle() {
+        // 0=主屏按钮在右（传感器原生）、90=竖屏、180=按钮在左、270=倒置竖屏
+        XCTAssertEqual(UIDeviceOrientation.portrait.videoRotationAngle, 90)
+        XCTAssertEqual(UIDeviceOrientation.landscapeLeft.videoRotationAngle, 0)
+        XCTAssertEqual(UIDeviceOrientation.landscapeRight.videoRotationAngle, 180)
+        XCTAssertEqual(UIDeviceOrientation.portraitUpsideDown.videoRotationAngle, 270)
         // faceUp/faceDown/unknown 不映射（调用方保持上次有效值）
-        XCTAssertNil(AVCaptureVideoOrientation(deviceOrientation: .faceUp))
-        XCTAssertNil(AVCaptureVideoOrientation(deviceOrientation: .faceDown))
-        XCTAssertNil(AVCaptureVideoOrientation(deviceOrientation: .unknown))
+        XCTAssertNil(UIDeviceOrientation.faceUp.videoRotationAngle)
+        XCTAssertNil(UIDeviceOrientation.faceDown.videoRotationAngle)
+        XCTAssertNil(UIDeviceOrientation.unknown.videoRotationAngle)
     }
 
-    func testInterfaceOrientationMapping() {
-        XCTAssertEqual(AVCaptureVideoOrientation(interfaceOrientation: .portrait), .portrait)
-        XCTAssertEqual(AVCaptureVideoOrientation(interfaceOrientation: .landscapeLeft), .landscapeRight)
-        XCTAssertEqual(AVCaptureVideoOrientation(interfaceOrientation: .landscapeRight), .landscapeLeft)
-        XCTAssertNil(AVCaptureVideoOrientation(interfaceOrientation: .unknown))
+    func testInterfaceOrientationRotationAngle() {
+        XCTAssertEqual(UIInterfaceOrientation.portrait.videoRotationAngle, 90)
+        XCTAssertEqual(UIInterfaceOrientation.landscapeLeft.videoRotationAngle, 0)
+        XCTAssertEqual(UIInterfaceOrientation.landscapeRight.videoRotationAngle, 180)
+        XCTAssertEqual(UIInterfaceOrientation.portraitUpsideDown.videoRotationAngle, 270)
+        XCTAssertNil(UIInterfaceOrientation.unknown.videoRotationAngle)
     }
 
     // MARK: - 子路径拆分

@@ -78,11 +78,12 @@ final class QRScanService: NSObject, AVCaptureMetadataOutputObjectsDelegate {
 
     /// 元数据连接方向与界面方向对齐：1D 条形码（code128/ean13 等）对帧方向敏感，
     /// 连接方向错位会导致横排条码读不出——与预览层方向同步更新（真机反馈根因之二）。
-    func setVideoOrientation(_ orientation: AVCaptureVideoOrientation) {
+    /// iOS 17 videoRotationAngle 角度直给，与相机页同一套映射。
+    func setVideoRotationAngle(_ angle: CGFloat) {
         sessionQueue.async { [metadataOutput] in
             if let connection = metadataOutput.connection(with: .metadata),
-               connection.isVideoOrientationSupported {
-                connection.videoOrientation = orientation
+               connection.isVideoRotationAngleSupported(angle) {
+                connection.videoRotationAngle = angle
             }
         }
     }
