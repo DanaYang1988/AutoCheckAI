@@ -97,6 +97,27 @@ struct ReferenceMatchView: View {
             .buttonStyle(PrimaryActionButtonStyle())
             .padding(.horizontal)
             .disabled(selectedPartID == nil)
+
+            // 学习入口：录样张模式支持从相册导入标准照（已有照片直接"教"App 认零件）
+            if mode == .recordSample {
+                PhotosPicker(selection: $pickerItem, matching: .images) {
+                    Label("reference.match.importSample", systemImage: "photo.on.rectangle")
+                        .font(.subheadline.bold())
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 10)
+                }
+                .buttonStyle(SecondaryActionButtonStyle())
+                .padding(.horizontal)
+                .disabled(selectedPartID == nil)
+                .onChange(of: pickerItem) { _, newItem in
+                    guard let newItem else { return }
+                    Task {
+                        if let data = try? await newItem.loadTransferable(type: Data.self) {
+                            await MainActor.run { handleCapture(data) }
+                        }
+                    }
+                }
+            }
             #endif
         }
         .themeBackground()

@@ -38,6 +38,15 @@ struct CaptureFlowView: View {
         }
         .themeBackground()
         .navigationBarTitleDisplayMode(.inline)
+        .onChange(of: pickerItem) { _, newItem in
+            // 相册选图 → 同一检测管线（质量门 → 识别 → 规则引擎），与拍照结果一视同仁
+            guard let newItem else { return }
+            Task {
+                if let data = try? await newItem.loadTransferable(type: Data.self) {
+                    await MainActor.run { handleCapture(data) }
+                }
+            }
+        }
         .alert("error.title", isPresented: Binding(
             get: { flow.errorMessageKey != nil },
             set: { if !$0 { flow.errorMessageKey = nil } }
@@ -88,14 +97,6 @@ struct CaptureFlowView: View {
                 Text("capture.simulatorHintDetail")
             }
         }
-        .onChange(of: pickerItem) { _, newItem in
-            guard let newItem else { return }
-            Task {
-                if let data = try? await newItem.loadTransferable(type: Data.self) {
-                    await MainActor.run { handleCapture(data) }
-                }
-            }
-        }
     }
 
     // MARK: - 拍摄提示条（距离/角度/光线）
@@ -136,6 +137,19 @@ struct CaptureFlowView: View {
             Spacer()
 
             #if !targetEnvironment(simulator)
+            // 相册选图：上传已有照片走同一检测管线（质量门→识别→规则引擎）
+            PhotosPicker(selection: $pickerItem, matching: .images) {
+                VStack(spacing: 2) {
+                    Image(systemName: "photo.on.rectangle")
+                        .font(.system(size: 18, weight: .semibold))
+                    Text("capture.importPhoto")
+                        .font(.system(size: 10, weight: .bold))
+                }
+                .foregroundStyle(.white)
+                .frame(width: 64, height: 44)
+                .background(.black.opacity(0.45), in: RoundedRectangle(cornerRadius: 12))
+            }
+
             ShutterButton {
                 captureTrigger += 1
             }

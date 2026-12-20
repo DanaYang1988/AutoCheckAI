@@ -3776,6 +3776,38 @@
           }
         }
       }
+    },
+    "capture.importPhoto": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose from library"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "相册选图"
+          }
+        }
+      }
+    },
+    "reference.match.importSample": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Import sample from library"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "从相册导入样张"
+          }
+        }
+      }
     }
   },
   "version": "1.0"
