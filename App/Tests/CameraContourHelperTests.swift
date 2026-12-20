@@ -24,8 +24,9 @@ final class CameraContourHelperTests: XCTestCase {
 
     func testInterfaceOrientationRotationAngle() {
         XCTAssertEqual(UIInterfaceOrientation.portrait.videoRotationAngle, 90)
-        XCTAssertEqual(UIInterfaceOrientation.landscapeLeft.videoRotationAngle, 0)
-        XCTAssertEqual(UIInterfaceOrientation.landscapeRight.videoRotationAngle, 180)
+        // ⚠️ 界面与设备方向的 landscape 命名相反（真机实测 0.4.7 配 180° 倒置）
+        XCTAssertEqual(UIInterfaceOrientation.landscapeRight.videoRotationAngle, 0)
+        XCTAssertEqual(UIInterfaceOrientation.landscapeLeft.videoRotationAngle, 180)
         XCTAssertEqual(UIInterfaceOrientation.portraitUpsideDown.videoRotationAngle, 270)
         XCTAssertNil(UIInterfaceOrientation.unknown.videoRotationAngle)
     }

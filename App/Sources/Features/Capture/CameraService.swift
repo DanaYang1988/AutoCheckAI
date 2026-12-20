@@ -213,15 +213,16 @@ final class CameraService: NSObject, AVCapturePhotoCaptureDelegate {
 }
 
 extension UIInterfaceOrientation {
-    /// 界面方向 → 视频旋转角（顺时针度数）。
-    /// 0=landscapeLeft（主屏按钮在右，背摄传感器原生方向）、90=portrait、
-    /// 180=landscapeRight、270=portraitUpsideDown；unknown 返回 nil。
-    /// 角度映射为直接定义，规避 AVCaptureVideoOrientation 枚举的 landscape 交叉歧义。
+    /// 界面方向 → 视频旋转角（顺时针度数，背摄自然方向 0=主屏按钮在右）。
+    /// ⚠️ UIInterfaceOrientation 与 UIDeviceOrientation 的 landscape 命名约定**相反**：
+    /// 界面 landscapeRight = 设备 landscapeLeft = 主屏按钮在右 → 0°；
+    /// 界面 landscapeLeft = 按钮在左 → 180°。
+    /// （真机实测：界面 landscapeRight 配 180° 画面倒置，0° 正立。）
     var videoRotationAngle: CGFloat? {
         switch self {
-        case .landscapeLeft: return 0
+        case .landscapeRight: return 0
         case .portrait: return 90
-        case .landscapeRight: return 180
+        case .landscapeLeft: return 180
         case .portraitUpsideDown: return 270
         default: return nil
         }
@@ -229,7 +230,8 @@ extension UIInterfaceOrientation {
 }
 
 extension UIDeviceOrientation {
-    /// 设备方向 → 视频旋转角（顺时针度数）。与界面方向同角度表；
+    /// 设备方向 → 视频旋转角（顺时针度数，背摄自然方向 0=主屏按钮在右）。
+    /// 设备 landscapeLeft = 主屏按钮在右 → 0°（与界面方向的 landscape 命名相反）。
     /// faceUp/faceDown/unknown 返回 nil，调用方保持上次有效值。
     var videoRotationAngle: CGFloat? {
         switch self {

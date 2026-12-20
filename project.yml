@@ -48,19 +48,20 @@ targets:
         # 登录页/设置页从 Bundle 读取 CFBundleShortVersionString 显示。
         # 注意：不能放 settings.base（构建设置不写 plist，真机显示会是默认 1.0）
         # 迭代时只改这里，CFBundleVersion 同步 +1（爱思助手重装识别新构建）
-        CFBundleShortVersionString: "0.4.8"
-        CFBundleVersion: "12"
+        CFBundleShortVersionString: "0.4.9"
+        CFBundleVersion: "13"
         CFBundleDisplayName: AutoCheck AI
         # 权限文案双语直接写入；正式发布可改用 InfoPlist.strings 本地化
         NSCameraUsageDescription: "拍摄零件照片用于装配质量检测。照片仅保存在本机，不会上传。/ Take photos of parts for assembly quality inspection. Photos stay on this device and are never uploaded."
         NSPhotoLibraryUsageDescription: "从相册选择零件照片用于装配质量检测。/ Choose part photos from your library for assembly quality inspection."
         UILaunchScreen: {}
-        # 锁定竖屏：真机（iPad）实测界面方向不跟随旋转（卡死 landscapeRight=3），
-        # 跟随界面的相机角度恒错（画面倒置）。工业手持检测为竖屏场景，
-        # 锁竖屏后界面与相机角度恒一致（ANG=90）。如需横屏须先解决界面
-        # 旋转问题再放开。
+        # 横竖屏均支持（用户 iPad 界面以横屏为主，0.4.8 锁竖屏已按用户要求回退）。
+        # 相机角度跟随界面方向（videoRotationAngle 角度表见 CameraService），
+        # 与界面是否跟随设备旋转无关——界面方向即相机正立的基准。
         UISupportedInterfaceOrientations:
           - UIInterfaceOrientationPortrait
+          - UIInterfaceOrientationLandscapeLeft
+          - UIInterfaceOrientationLandscapeRight
 
   AppTests:
     type: bundle.unit-test
