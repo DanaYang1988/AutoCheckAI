@@ -47,7 +47,9 @@ final class CameraViewController: UIViewController {
     override func viewDidLoad() {
         super.viewDidLoad()
         view.backgroundColor = .black
-        // 方向同步（真机"视野不对"根因）：预览层连接方向不跟随界面旋转会画面错位
+        // 方向同步（真机"视野不对"根因）：预览层连接方向不跟随界面旋转会画面错位。
+        // 必须 beginGenerating——否则 iPad 上设备方向通知可能不派发
+        UIDevice.current.beginGeneratingDeviceOrientationNotifications()
         NotificationCenter.default.addObserver(
             self, selector: #selector(deviceOrientationChanged),
             name: UIDevice.orientationDidChangeNotification, object: nil
@@ -93,12 +95,21 @@ final class CameraViewController: UIViewController {
     }
 
     /// 预览层 + 拍摄连接方向与当前界面方向对齐（与系统相机表现一致）。
-    /// 优先取界面方向（可靠）；取不到时退回设备方向；两者都无效保持上次值。
+    /// 优先取界面方向（可靠）；取不到时退回设备方向，其中 portraitUpsideDown
+    /// 视为 portrait（iPad 界面从不呈现倒置竖屏，真机"竖起来也反"的根因）；
+    /// 两者都无效保持上次值。
     private func syncOrientation() {
         guard let previewLayer else { return }
-        let orientation: AVCaptureVideoOrientation? =
-            (view.window?.windowScene?.interfaceOrientation).flatMap(AVCaptureVideoOrientation.init(interfaceOrientation:))
-            ?? AVCaptureVideoOrientation(deviceOrientation: UIDevice.current.orientation)
+        var orientation = (view.window?.windowScene?.interfaceOrientation)
+            .flatMap(AVCaptureVideoOrientation.init(interfaceOrientation:))
+        if orientation == nil {
+            switch UIDevice.current.orientation {
+            case .portrait, .portraitUpsideDown: orientation = .portrait
+            case .landscapeLeft: orientation = .landscapeRight
+            case .landscapeRight: orientation = .landscapeLeft
+            default: orientation = nil
+            }
+        }
         guard let orientation else { return }
         if let connection = previewLayer.connection, connection.isVideoOrientationSupported {
             connection.videoOrientation = orientation
@@ -162,6 +173,9 @@ final class CameraViewController: UIViewController {
             previewLayer = layer
             service.start()
             isStarted = true
+            // 预览层创建后才补首次方向同步——启动时设备已横屏的场景，
+            // viewWillAppear 时的同步因层尚未创建被跳过（真机"打开就是反的"根因）
+            syncOrientation()
         } catch {
             showMessage(NSLocalizedString("camera.unavailable", comment: ""))
         }

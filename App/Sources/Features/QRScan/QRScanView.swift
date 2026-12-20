@@ -167,7 +167,9 @@ final class QRScanViewController: UIViewController {
     override func viewDidLoad() {
         super.viewDidLoad()
         view.backgroundColor = .black
-        // 方向同步：预览层 + 元数据连接方向跟随界面（与相机页同一修复）
+        // 方向同步：预览层 + 元数据连接方向跟随界面（与相机页同一修复）；
+        // 必须 beginGenerating——否则 iPad 上设备方向通知可能不派发
+        UIDevice.current.beginGeneratingDeviceOrientationNotifications()
         NotificationCenter.default.addObserver(
             self, selector: #selector(deviceOrientationChanged),
             name: UIDevice.orientationDidChangeNotification, object: nil
@@ -214,9 +216,16 @@ final class QRScanViewController: UIViewController {
 
     private func syncOrientation() {
         guard let previewLayer else { return }
-        let orientation: AVCaptureVideoOrientation? =
-            (view.window?.windowScene?.interfaceOrientation).flatMap(AVCaptureVideoOrientation.init(interfaceOrientation:))
-            ?? AVCaptureVideoOrientation(deviceOrientation: UIDevice.current.orientation)
+        var orientation = (view.window?.windowScene?.interfaceOrientation)
+            .flatMap(AVCaptureVideoOrientation.init(interfaceOrientation:))
+        if orientation == nil {
+            switch UIDevice.current.orientation {
+            case .portrait, .portraitUpsideDown: orientation = .portrait
+            case .landscapeLeft: orientation = .landscapeRight
+            case .landscapeRight: orientation = .landscapeLeft
+            default: orientation = nil
+            }
+        }
         guard let orientation else { return }
         if let connection = previewLayer.connection, connection.isVideoOrientationSupported {
             connection.videoOrientation = orientation
@@ -255,6 +264,8 @@ final class QRScanViewController: UIViewController {
             }
             service.start()
             isStarted = true
+            // 预览层创建后补首次方向同步（同相机页：启动即横屏场景的方向修正）
+            syncOrientation()
         } catch {
             showMessage(NSLocalizedString("camera.unavailable", comment: ""))
         }
