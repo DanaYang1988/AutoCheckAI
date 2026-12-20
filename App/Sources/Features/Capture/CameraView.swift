@@ -109,32 +109,6 @@ final class CameraViewController: UIViewController {
             connection.videoRotationAngle = angle
         }
         service.setVideoRotationAngle(angle)
-        updateDebugLabel(angle: angle)
-    }
-
-    // MARK: - 方向调试角标（临时，真机排查用；0.4.7 版内置，确认后移除）
-
-    private var debugLabel: UILabel?
-
-    private func updateDebugLabel(angle: CGFloat) {
-        let ui = view.window?.windowScene?.interfaceOrientation
-        let text = "IFC=\(ui.map(String.init(describing:)) ?? "-") ANG=\(Int(angle)) B=\(Int(view.bounds.width))x\(Int(view.bounds.height))"
-        if debugLabel == nil {
-            let label = UILabel()
-            label.font = .systemFont(ofSize: 11, weight: .bold)
-            label.textColor = .white
-            label.backgroundColor = UIColor.black.withAlphaComponent(0.55)
-            label.layer.cornerRadius = 4
-            label.layer.masksToBounds = true
-            label.translatesAutoresizingMaskIntoConstraints = false
-            view.addSubview(label)
-            NSLayoutConstraint.activate([
-                label.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 8),
-                label.bottomAnchor.constraint(equalTo: view.bottomAnchor, constant: -8)
-            ])
-            debugLabel = label
-        }
-        debugLabel?.text = text
     }
 
     /// SwiftUI 绑定变化入口：快门/对焦/变焦
