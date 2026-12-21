@@ -1,0 +1,95 @@
+import XCTest
+import UIKit
+@testable import AutoCheckAI
+
+/// 图像差异比对引擎测试（综合判定 + 差异区域标注 + 规则）：
+/// 合成图在 CI 上做确定性断言——错漏装的核心判定逻辑不依赖真机。
+final class ImageDiffTests: XCTestCase {
+
+    /// 合成 640×640：白底 + 居中深灰矩形（模拟零件主体）
+    private func syntheticImage(withDefect: Bool) -> UIImage {
+        let size = CGSize(width: 640, height: 640)
+        let renderer = UIGraphicsImageRenderer(size: size)
+        return renderer.image { context in
+            UIColor.white.setFill()
+            context.fill(CGRect(origin: .zero, size: size))
+            UIColor(white: 0.35, alpha: 1).setFill()
+            // 零件主体（对应 bbox (0.2,0.2)-(0.8,0.8)）
+            context.fill(CGRect(x: 128, y: 128, width: 384, height: 384))
+            if withDefect {
+                // 模拟错漏装：主体一角出现黑块（缺件/异物）
+                UIColor.black.setFill()
+                context.fill(CGRect(x: 440, y: 440, width: 60, height: 60))
+            }
+        }
+    }
+
+    /// 与合成图一致的归一化轮廓点（矩形角点）
+    private let rectPoints: [CGPoint] = [
+        CGPoint(x: 0.2, y: 0.2), CGPoint(x: 0.8, y: 0.2),
+        CGPoint(x: 0.8, y: 0.8), CGPoint(x: 0.2, y: 0.8)
+    ]
+
+    func testIdenticalImagesYieldPerfectMatch() {
+        let image = syntheticImage(withDefect: false)
+        let outcome = ReferenceMatchService.match(
+            detectionImage: image, sampleImage: image,
+            detectionPoints: rectPoints, referencePoints: rectPoints
+        )
+        XCTAssertEqual(outcome.contourSimilarity, 1.0, accuracy: 1e-9)
+        XCTAssertGreaterThan(outcome.imageSimilarity, 0.99, "同图应几乎无差异")
+        XCTAssertTrue(outcome.diffRegions.isEmpty, "同图不应有显著差异区域")
+        XCTAssertEqual(outcome.verdict, .ok)
+    }
+
+    func testLocalDefectIsDetectedAndMarked() {
+        let sample = syntheticImage(withDefect: false)
+        let detection = syntheticImage(withDefect: true)
+        let outcome = ReferenceMatchService.match(
+            detectionImage: detection, sampleImage: sample,
+            detectionPoints: rectPoints, referencePoints: rectPoints
+        )
+        XCTAssertLessThan(outcome.imageSimilarity, 0.99, "局部缺陷应降低图像相似度")
+        XCTAssertFalse(outcome.diffRegions.isEmpty, "局部缺陷应标注差异区域")
+        XCTAssertEqual(outcome.verdict, .ng, "存在显著差异 → 不合格")
+        // 标注区域应位于缺陷附近（右下象限）
+        let region = outcome.diffRegions.first!
+        XCTAssertGreaterThan(region.midX, 0.5)
+        XCTAssertGreaterThan(region.midY, 0.5)
+    }
+
+    func testVerdictRules() {
+        // 显著差异区域 → NG（无论分数多高）
+        XCTAssertEqual(ReferenceMatchService.verdict(contourSimilarity: 0.99, imageSimilarity: 0.99, strongRegions: 1), .ng)
+        // 综合 ≥ 0.90 → OK
+        XCTAssertEqual(ReferenceMatchService.verdict(contourSimilarity: 1.0, imageSimilarity: 1.0, strongRegions: 0), .ok)
+        XCTAssertEqual(ReferenceMatchService.verdict(contourSimilarity: 0.95, imageSimilarity: 0.90, strongRegions: 0), .ok)
+        // 0.75–0.90 → 复核
+        XCTAssertEqual(ReferenceMatchService.verdict(contourSimilarity: 0.85, imageSimilarity: 0.80, strongRegions: 0), .review)
+        // < 0.75 → NG
+        XCTAssertEqual(ReferenceMatchService.verdict(contourSimilarity: 0.60, imageSimilarity: 0.70, strongRegions: 0), .ng)
+    }
+
+    func testMergeAdjacentRegions() {
+        let regions: [CGRect] = [
+            CGRect(x: 0.25, y: 0.25, width: 0.125, height: 0.125),
+            CGRect(x: 0.375, y: 0.25, width: 0.125, height: 0.125),
+            CGRect(x: 0.75, y: 0.75, width: 0.125, height: 0.125)
+        ]
+        let merged = ImageDiffEngine.mergeAdjacent(regions)
+        XCTAssertEqual(merged.count, 2, "相邻块应合并，不相邻块保持独立")
+        XCTAssertEqual(merged[0].width, 0.25, accuracy: 1e-9)
+        XCTAssertEqual(merged[0].height, 0.125, accuracy: 1e-9)
+    }
+
+    func testNormalizeInvariantToBrightness() {
+        var base = [Float](repeating: 100, count: 64)
+        for i in base.indices { base[i] += Float(i % 8) * 10 }
+        let bright = base.map { $0 * 2 + 50 }
+        let a = ImageDiffEngine.normalize(base)
+        let b = ImageDiffEngine.normalize(bright)
+        for i in a.indices {
+            XCTAssertEqual(a[i], b[i], accuracy: 1e-4, "亮度归一化后应一致")
+        }
+    }
+}

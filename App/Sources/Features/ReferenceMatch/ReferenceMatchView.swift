@@ -287,7 +287,17 @@ struct ReferenceMatchView: View {
             modelContext.insert(entity)
             try modelContext.save()
             errorMessageKey = nil
-            matchResult = MatchOutcome(similarity: 1.0, verdict: .ok, detectionPoints: points, referencePoints: points)
+            let image = UIImage(data: imageData)?.normalizedOrientation()
+            matchResult = MatchOutcome(
+                outcome: ReferenceMatchOutcome(
+                    similarity: 1.0, contourSimilarity: 1.0, imageSimilarity: 1.0,
+                    verdict: .ok, diffRegions: []
+                ),
+                detectionPoints: points,
+                referencePoints: points,
+                sampleImage: image,
+                detectionImage: image
+            )
         } catch {
             errorMessageKey = "error.saveFailed"
         }
@@ -313,44 +323,132 @@ struct ReferenceMatchView: View {
             errorMessageKey = "reference.match.noContour"
             return
         }
-        let outcome = ReferenceMatchService.match(detectionPoints: points, referencePoints: referencePoints)
-        matchResult = MatchOutcome(
-            similarity: outcome.similarity,
-            verdict: outcome.verdict,
+        guard let detectionImage = UIImage(data: imageData)?.normalizedOrientation(),
+              let sampleImage = UIImage(contentsOfFile: ReferenceSampleStore.shared.url(forRelativePath: sample.imageRelativePath).path)?
+                .normalizedOrientation() else {
+            errorMessageKey = "error.imageProcessing"
+            return
+        }
+        let outcome = ReferenceMatchService.match(
+            detectionImage: detectionImage,
+            sampleImage: sampleImage,
             detectionPoints: points,
             referencePoints: referencePoints
+        )
+        matchResult = MatchOutcome(
+            outcome: outcome,
+            detectionPoints: points,
+            referencePoints: referencePoints,
+            sampleImage: sampleImage,
+            detectionImage: detectionImage
         )
     }
 
     // MARK: - 结果面板
 
     struct MatchOutcome {
-        var similarity: Double
-        var verdict: ReferenceMatchVerdict
+        var outcome: ReferenceMatchOutcome
         var detectionPoints: [CGPoint]
         var referencePoints: [CGPoint]
+        var sampleImage: UIImage?
+        var detectionImage: UIImage?
     }
 
     @ViewBuilder
     private func resultPanel(_ result: MatchOutcome) -> some View {
-        VStack(spacing: 8) {
+        VStack(spacing: 10) {
+            // 判定：综合相似度 + 裁决
             HStack(spacing: 14) {
-                Text("reference.match.similarity \(Int(result.similarity * 100))")
+                Text("reference.match.similarity \(Int(result.outcome.similarity * 100))")
                     .font(.title3.bold())
                     .foregroundStyle(AppTheme.primaryDark)
-                Text(LocalizedStringKey(verdictKey(result.verdict)))
+                Text(LocalizedStringKey(verdictKey(result.outcome.verdict)))
                     .font(.subheadline.bold())
-                    .statusBadge(verdictColor(result.verdict))
+                    .statusBadge(verdictColor(result.outcome.verdict))
             }
+
+            // 双图对照：标准样张 | 检测件（红框=差异标注位置）
+            HStack(spacing: 12) {
+                if let sampleImage = result.sampleImage {
+                    comparisonImage(sampleImage, label: "reference.match.sampleImage", borderColor: AppTheme.ok, regions: [])
+                }
+                if let detectionImage = result.detectionImage {
+                    comparisonImage(detectionImage, label: "reference.match.detectionImage", borderColor: AppTheme.review, regions: result.outcome.diffRegions)
+                }
+            }
+            .padding(.horizontal)
+
+            // 分数明细 + 差异结论
+            HStack(spacing: 16) {
+                Text("reference.match.contourScore \(Int(result.outcome.contourSimilarity * 100))")
+                Text("reference.match.imageScore \(Int(result.outcome.imageSimilarity * 100))")
+            }
+            .font(.caption)
+            .foregroundStyle(.secondary)
+
+            if result.outcome.diffRegions.isEmpty {
+                Label("reference.match.noDiff", systemImage: "checkmark.circle")
+                    .font(.caption)
+                    .foregroundStyle(AppTheme.ok)
+            } else {
+                Label("reference.match.diffRegions \(result.outcome.diffRegions.count)", systemImage: "exclamationmark.triangle.fill")
+                    .font(.caption.bold())
+                    .foregroundStyle(AppTheme.ng)
+            }
+
             // 轮廓叠加图（绿=样张轮廓，黄=现场轮廓）
             Canvas { context, size in
                 drawContour(result.referencePoints, in: context, size: size, color: AppTheme.ok)
                 drawContour(result.detectionPoints, in: context, size: size, color: AppTheme.review)
             }
-            .frame(height: 160)
+            .frame(height: 110)
             .background(Color.black.opacity(0.85), in: RoundedRectangle(cornerRadius: 12))
             .padding(.horizontal)
-            Text("reference.match.legend")
+
+            // 判定规则（用户要求"有规则"）
+            Text("reference.match.rule")
+                .font(.caption2)
+                .foregroundStyle(.secondary)
+                .multilineTextAlignment(.center)
+                .padding(.horizontal)
+        }
+    }
+
+    /// 对照图卡片：图像以自身宽高比适配，差异区域按归一化坐标精确映射红框
+    private func comparisonImage(
+        _ image: UIImage,
+        label: LocalizedStringKey,
+        borderColor: Color,
+        regions: [CGRect]
+    ) -> some View {
+        VStack(spacing: 4) {
+            ZStack {
+                Image(uiImage: image)
+                    .resizable()
+                    .aspectRatio(image.size, contentMode: .fit)
+                    .clipShape(RoundedRectangle(cornerRadius: 8))
+                GeometryReader { geo in
+                    ForEach(Array(regions.enumerated()), id: \.offset) { _, region in
+                        RoundedRectangle(cornerRadius: 2)
+                            .strokeBorder(AppTheme.ng, lineWidth: 2.5)
+                            .frame(
+                                width: region.width * geo.size.width,
+                                height: region.height * geo.size.height
+                            )
+                            .position(
+                                x: region.midX * geo.size.width,
+                                y: region.midY * geo.size.height
+                            )
+                    }
+                }
+            }
+            .frame(maxWidth: .infinity)
+            .frame(height: 180)
+            .overlay(
+                RoundedRectangle(cornerRadius: 8)
+                    .strokeBorder(borderColor, lineWidth: 2)
+            )
+            Text(label)
                 .font(.caption2)
                 .foregroundStyle(.secondary)
         }

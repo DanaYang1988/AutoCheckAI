@@ -55,6 +55,262 @@ struct ReferenceMatchService: Sendable {
         let similarity = detection.similarity(to: reference)
         return (similarity, ReferenceMatchRule.verdict(similarity: similarity))
     }
+
+    // MARK: - 综合比对（轮廓 + 图像差异，主流程判定）
+
+    /// 综合比对：轮廓 Hu 相似度 + 按轮廓框对齐的图像差异比对。
+    /// 判定规则（结果页展示，用户要求"有规则"）：
+    /// - 存在显著差异区域 → 不合格（错漏装可疑，标注位置见 diffRegions）
+    /// - 综合相似度（0.4×轮廓 + 0.6×图像）≥ 0.90 → 合格
+    /// - 0.75–0.90 → 复核；< 0.75 → 不合格
+    static func match(
+        detectionImage: UIImage,
+        sampleImage: UIImage,
+        detectionPoints: [CGPoint],
+        referencePoints: [CGPoint]
+    ) -> ReferenceMatchOutcome {
+        let contourSimilarity = HuMoments(points: detectionPoints).similarity(to: HuMoments(points: referencePoints))
+        let diff = ImageDiffEngine.compare(
+            detectionImage: detectionImage, sampleImage: sampleImage,
+            detectionPoints: detectionPoints, referencePoints: referencePoints
+        )
+        let strongRegions = diff.regions.count
+        let combined = 0.4 * contourSimilarity + 0.6 * diff.similarity
+        return ReferenceMatchOutcome(
+            similarity: combined,
+            contourSimilarity: contourSimilarity,
+            imageSimilarity: diff.similarity,
+            verdict: Self.verdict(contourSimilarity: contourSimilarity, imageSimilarity: diff.similarity, strongRegions: strongRegions),
+            diffRegions: diff.regions
+        )
+    }
+
+    /// 综合判定（明确规则）
+    static func verdict(contourSimilarity: Double, imageSimilarity: Double, strongRegions: Int) -> ReferenceMatchVerdict {
+        if strongRegions > 0 { return .ng }
+        let combined = 0.4 * contourSimilarity + 0.6 * imageSimilarity
+        if combined >= 0.90 { return .ok }
+        if combined >= 0.75 { return .review }
+        return .ng
+    }
+}
+
+/// 综合比对结果（结果页展示：双图对照 + 差异标注 + 分数明细）
+struct ReferenceMatchOutcome {
+    /// 综合相似度（判定用）
+    var similarity: Double
+    /// 轮廓 Hu 相似度
+    var contourSimilarity: Double
+    /// 图像差异相似度（按轮廓框对齐逐像素比对）
+    var imageSimilarity: Double
+    var verdict: ReferenceMatchVerdict
+    /// 显著差异区域（检测件图像归一化坐标，结果页画红框标注位置）
+    var diffRegions: [CGRect]
+}
+
+/// 图像差异比对引擎（纯数组运算，可测）：
+/// 双方图像按各自轮廓包围盒对齐 → 亮度归一化 → 逐像素差异 → 分块找显著差异区域。
+/// 用于错漏装检测：局部缺件/多件在轮廓上几乎不可见，但像素差异显著。
+enum ImageDiffEngine {
+    static let canvasSize = 128
+    static let blockSize = 16  // 8×8 网格
+    static let strongBlockThreshold: Float = 0.35
+
+    struct DiffResult {
+        var similarity: Double
+        var regions: [CGRect]
+    }
+
+    /// 灰度亮度矩阵（BGRA 缓冲 → 128×128 亮度，y=0 在顶部）
+    static func luminanceGrid(from pixelBuffer: CVPixelBuffer, size: Int = canvasSize) -> [Float]? {
+        CVPixelBufferLockBaseAddress(pixelBuffer, .readOnly)
+        defer { CVPixelBufferUnlockBaseAddress(pixelBuffer, .readOnly) }
+        guard let base = CVPixelBufferGetBaseAddress(pixelBuffer) else { return nil }
+        let srcWidth = CVPixelBufferGetWidth(pixelBuffer)
+        let srcHeight = CVPixelBufferGetHeight(pixelBuffer)
+        let bytesPerRow = CVPixelBufferGetBytesPerRow(pixelBuffer)
+        let src = base.assumingMemoryBound(to: UInt8.self)
+        var out = [Float](repeating: 0, count: size * size)
+        for y in 0..<size {
+            for x in 0..<size {
+                let sx = min(x * srcWidth / size, srcWidth - 1)
+                let sy = min(y * srcHeight / size, srcHeight - 1)
+                let offset = sy * bytesPerRow + sx * 4
+                let b = Float(src[offset]), g = Float(src[offset + 1]), r = Float(src[offset + 2])
+                out[y * size + x] = 0.299 * r + 0.587 * g + 0.114 * b
+            }
+        }
+        return out
+    }
+
+    /// 均值归零、标准差归一（抵消曝光差异）
+    static func normalize(_ values: [Float]) -> [Float] {
+        guard !values.isEmpty else { return values }
+        let mean = values.reduce(0, +) / Float(values.count)
+        let variance = values.reduce(0) { $0 + ($1 - mean) * ($1 - mean) } / Float(values.count)
+        let std = max(sqrt(variance), 1e-6)
+        return values.map { ($0 - mean) / std }
+    }
+
+    /// 按包围盒裁剪并对齐到 size×size（双方轮廓框 → 同一画布 = 零件对齐）
+    static func alignCrop(_ grid: [Float], bbox: CGRect, size: Int = canvasSize) -> [Float] {
+        var out = [Float](repeating: 0, count: size * size)
+        let bx = max(bbox.minX, 0), by = max(bbox.minY, 0)
+        let bw = max(bbox.width, 0.05), bh = max(bbox.height, 0.05)
+        for y in 0..<size {
+            for x in 0..<size {
+                let nx = CGFloat(x) / CGFloat(size - 1)
+                let ny = CGFloat(y) / CGFloat(size - 1)
+                let cx = (bx + nx * bw) * CGFloat(canvasSize)
+                let cy = (by + ny * bh) * CGFloat(canvasSize)
+                // 双线性采样
+                let x0 = max(min(Int(cx), canvasSize - 1), 0)
+                let y0 = max(min(Int(cy), canvasSize - 1), 0)
+                let x1 = min(x0 + 1, canvasSize - 1)
+                let y1 = min(y0 + 1, canvasSize - 1)
+                let fx = cx - CGFloat(x0), fy = cy - CGFloat(y0)
+                let v00 = grid[y0 * canvasSize + x0], v10 = grid[y0 * canvasSize + x1]
+                let v01 = grid[y1 * canvasSize + x0], v11 = grid[y1 * canvasSize + x1]
+                out[y * size + x] = Float(
+                    CGFloat(v00) * (1 - fx) * (1 - fy) + CGFloat(v10) * fx * (1 - fy)
+                    + CGFloat(v01) * (1 - fx) * fy + CGFloat(v11) * fx * fy
+                )
+            }
+        }
+        return out
+    }
+
+    /// 归一化点集 → 外扩包围盒（canvas 归一化坐标）
+    static func bbox(of points: [CGPoint], margin: CGFloat = 0.12) -> CGRect? {
+        guard !points.isEmpty else { return nil }
+        let xs = points.map(\.x), ys = points.map(\.y)
+        guard let minX = xs.min(), let maxX = xs.max(),
+              let minY = ys.min(), let maxY = ys.max() else { return nil }
+        let w = max(maxX - minX, 1e-3), h = max(maxY - minY, 1e-3)
+        return CGRect(
+            x: minX - w * margin, y: minY - h * margin,
+            width: w * (1 + 2 * margin), height: h * (1 + 2 * margin)
+        )
+    }
+
+    /// 主入口：比较检测件与样张
+    static func compare(
+        detectionImage: UIImage,
+        sampleImage: UIImage,
+        detectionPoints: [CGPoint],
+        referencePoints: [CGPoint]
+    ) -> DiffResult {
+        guard let detCG = detectionImage.cgImage,
+              let sampleCG = sampleImage.cgImage,
+              let detectionBuffer = ImageUtils.pixelBuffer(from: detCG, width: 640, height: 640),
+              let sampleBuffer = ImageUtils.pixelBuffer(from: sampleCG, width: 640, height: 640),
+              let detGrid = luminanceGrid(from: detectionBuffer),
+              let refGrid = luminanceGrid(from: sampleBuffer),
+              let detBBox = bbox(of: detectionPoints),
+              let refBBox = bbox(of: referencePoints) else {
+            return DiffResult(similarity: 0, regions: [])
+        }
+
+        let detCrop = normalize(alignCrop(detGrid, bbox: detBBox))
+        let refCrop = normalize(alignCrop(refGrid, bbox: refBBox))
+
+        var totalDiff: Float = 0
+        let diffMap = (0..<detCrop.count).map { i -> Float in
+            let d = abs(detCrop[i] - refCrop[i])
+            totalDiff += d
+            return d
+        }
+        let meanDiff = totalDiff / Float(diffMap.count)
+        // 归一化后 |a-b| 对无关内容期望 ≈ 1.4，用 /2 映射到 [0,1] 相似度
+        let similarity = max(0, min(1, 1 - Double(meanDiff) / 2.0))
+
+        // 分块找显著差异区域（标注位置）
+        let gridCount = canvasSize / blockSize  // 8
+        var blockMeans = [Float](repeating: 0, count: gridCount * gridCount)
+        for by in 0..<gridCount {
+            for bx in 0..<gridCount {
+                var sum: Float = 0
+                for py in 0..<blockSize {
+                    for px in 0..<blockSize {
+                        let x = bx * blockSize + px, y = by * blockSize + py
+                        sum += diffMap[y * canvasSize + x]
+                    }
+                }
+                blockMeans[by * gridCount + bx] = sum / Float(blockSize * blockSize)
+            }
+        }
+        let blockMean = blockMeans.reduce(0, +) / Float(blockMeans.count)
+        let blockVar = blockMeans.reduce(0) { $0 + ($1 - blockMean) * ($1 - blockMean) } / Float(blockMeans.count)
+        let threshold = max(strongBlockThreshold, blockMean + 1.5 * sqrt(blockVar))
+
+        var regions: [CGRect] = []
+        for by in 0..<gridCount {
+            for bx in 0..<gridCount where blockMeans[by * gridCount + bx] > threshold {
+                // 块在 canvas 归一化坐标 → 检测件画布坐标 → 经 letterbox 反变换回原图坐标
+                let blockRect = CGRect(
+                    x: CGFloat(bx) / CGFloat(gridCount), y: CGFloat(by) / CGFloat(gridCount),
+                    width: 1.0 / CGFloat(gridCount), height: 1.0 / CGFloat(gridCount)
+                )
+                regions.append(blockRect)
+            }
+        }
+        // 最多标注 4 处（按差异强度排序已在块遍历内近似），并合并相邻块
+        let merged = mergeAdjacent(regions)
+        // 块坐标（640 画布归一化）→ 原图坐标（letterbox 反变换，与检测框同约定）
+        let geometry = ImageUtils.letterbox(
+            imageWidth: detCG.width, imageHeight: detCG.height, targetWidth: 640, targetHeight: 640
+        )
+        let unmap: (CGRect) -> CGRect = { r in
+            let px = (r.minX * 640 - geometry.dx) / geometry.scale / CGFloat(detCG.width)
+            let py = (r.minY * 640 - geometry.dy) / geometry.scale / CGFloat(detCG.height)
+            let pw = r.width * 640 / geometry.scale / CGFloat(detCG.width)
+            let ph = r.height * 640 / geometry.scale / CGFloat(detCG.height)
+            return CGRect(
+                x: max(min(px, 1), 0), y: max(min(py, 1), 0),
+                width: max(min(pw, 1), 0), height: max(min(ph, 1), 0)
+            )
+        }
+        return DiffResult(similarity: similarity, regions: merged.prefix(4).map(unmap))
+    }
+
+    /// 相邻块合并（8 邻域），避免同一差异拆成多个标注框
+    static func mergeAdjacent(_ regions: [CGRect]) -> [CGRect] {
+        let gridCount = CGFloat(canvasSize / blockSize)
+        var cells = Set<Int>()
+        for r in regions {
+            let gx = Int(r.minX * gridCount), gy = Int(r.minY * gridCount)
+            cells.insert(gy * Int(gridCount) + gx)
+        }
+        var result: [CGRect] = []
+        var visited = Set<Int>()
+        for cell in cells where !visited.contains(cell) {
+            var stack = [cell]
+            var minGX = Int(gridCount), maxGX = 0, minGY = Int(gridCount), maxGY = 0
+            visited.insert(cell)
+            while let c = stack.popLast() {
+                let gx = c % Int(gridCount), gy = c / Int(gridCount)
+                minGX = min(minGX, gx); maxGX = max(maxGX, gx)
+                minGY = min(minGY, gy); maxGY = max(maxGY, gy)
+                for (dx, dy) in [(-1, 0), (1, 0), (0, -1), (0, 1), (-1, -1), (1, 1), (-1, 1), (1, -1)] {
+                    let nx = gx + dx, ny = gy + dy
+                    guard nx >= 0, nx < Int(gridCount), ny >= 0, ny < Int(gridCount) else { continue }
+                    let n = ny * Int(gridCount) + nx
+                    if cells.contains(n), !visited.contains(n) {
+                        visited.insert(n)
+                        stack.append(n)
+                    }
+                }
+            }
+            result.append(CGRect(
+                x: CGFloat(minGX) / gridCount, y: CGFloat(minGY) / gridCount,
+                width: CGFloat(maxGX - minGX + 1) / gridCount,
+                height: CGFloat(maxGY - minGY + 1) / gridCount
+            ))
+        }
+        return result.sorted { a, b in
+            (a.width * a.height) > (b.width * b.height)
+        }
+    }
 }
 
 /// 轮廓选择策略（纯函数，可测）：

@@ -4144,6 +4144,118 @@
           }
         }
       }
+    },
+    "reference.match.contourScore": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Contour: %@%"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "轮廓相似度 %@%"
+          }
+        }
+      }
+    },
+    "reference.match.imageScore": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Image: %@%"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "图像相似度 %@%"
+          }
+        }
+      }
+    },
+    "reference.match.noDiff": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No significant difference regions"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无明显差异区域"
+          }
+        }
+      }
+    },
+    "reference.match.diffRegions": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ significant difference region(s) — marked in red"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "发现 %@ 处显著差异（红框标注位置）"
+          }
+        }
+      }
+    },
+    "reference.match.sampleImage": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reference sample"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "标准样张"
+          }
+        }
+      }
+    },
+    "reference.match.detectionImage": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Test part"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "检测件"
+          }
+        }
+      }
+    },
+    "reference.match.rule": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rules: significant difference region → NG; combined = 0.4×contour + 0.6×image, ≥90 OK, 75–90 review, <75 NG"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "判定规则：存在显著差异区域 → 不合格（红框标注）；综合相似度 = 0.4×轮廓 + 0.6×图像，≥90 合格，75–90 复核，<75 不合格"
+          }
+        }
+      }
     }
   },
   "version": "1.0"
