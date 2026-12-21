@@ -4048,6 +4048,102 @@
           }
         }
       }
+    },
+    "workbench.compareInspection": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sample Comparison"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "标准样件比对"
+          }
+        }
+      }
+    },
+    "workbench.vehicleInspection": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Model-based (AI pilot)"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "车型规则检测"
+          }
+        }
+      }
+    },
+    "reference.match.recordPrompt": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Shoot the reference sample of %@ (one photo per part)"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请拍摄 %@ 的标准样件（每个零件一张照片）"
+          }
+        }
+      }
+    },
+    "reference.match.detectPrompt": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Shoot the test part of %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请拍摄 %@ 的检测件"
+          }
+        }
+      }
+    },
+    "reference.match.sampleRecorded": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sample recorded %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已录入样张 %@"
+          }
+        }
+      }
+    },
+    "reference.match.deleteSample": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Delete sample"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "删除样张"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

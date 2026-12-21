@@ -3,9 +3,10 @@ import SwiftUI
 import SwiftData
 import Vision
 
-/// 轮廓比对检测（零训练真实算法）：
-/// 1) 为零件录入标准样张（拍照 → 存图 + 提取轮廓点）
-/// 2) 现场检测：拍照 → 轮廓比对 → 相似度判定 + 轮廓叠加图
+/// 轮廓比对检测（主流程，零训练真实算法）：
+/// 1) 录入样张：为每个零件拍摄/导入标准样件照（不同零件不同照片，可查看/覆盖/删除）
+/// 2) 现场检测：拍摄检测件 → 轮廓比对 → 相似度判定 + 轮廓叠加图
+/// 无需车型选择——标准样件与检测件直接比对，判定错漏装/相似件差异。
 struct ReferenceMatchView: View {
     @Environment(\.modelContext) private var modelContext
     @Query(sort: \PartEntity.partIDRaw) private var parts: [PartEntity]
@@ -22,36 +23,37 @@ struct ReferenceMatchView: View {
 
     enum Mode { case recordSample, detect }
 
-    private var hasSample: Bool {
-        guard let selectedPartID else { return false }
-        return samples.contains { $0.partIDRaw == selectedPartID }
+    private var selectedPart: PartEntity? {
+        parts.first { $0.partIDRaw == selectedPartID }
+    }
+
+    private var selectedSample: ReferenceSampleEntity? {
+        guard let selectedPartID else { return nil }
+        return samples.first { $0.partIDRaw == selectedPartID }
     }
 
     var body: some View {
         VStack(spacing: 12) {
-            // 零件选择 + 模式
-            HStack(spacing: 10) {
-                Menu {
-                    ForEach(parts) { part in
-                        Button(part.nameZh + " (\(part.partIDRaw))") {
-                            selectedPartID = part.partIDRaw
-                            matchResult = nil
-                        }
-                    }
-                } label: {
-                    Text(selectedPartID ?? "collection.partPlaceholder")
-                        .font(.subheadline)
-                        .padding(.horizontal, 12)
-                        .padding(.vertical, 8)
-                        .background(AppTheme.primaryLight, in: Capsule())
-                }
-                Picker("", selection: $mode) {
-                    Text("reference.match.detect").tag(Mode.detect)
-                    Text("reference.match.record").tag(Mode.recordSample)
-                }
-                .pickerStyle(.segmented)
+            // 模式切换
+            Picker("", selection: $mode) {
+                Text("reference.match.detect").tag(Mode.detect)
+                Text("reference.match.record").tag(Mode.recordSample)
             }
+            .pickerStyle(.segmented)
             .padding(.horizontal)
+
+            // 零件选择（每个零件独立样张——样张录入要明确：不同零件不同照片）
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 10) {
+                    ForEach(parts) { part in
+                        partChip(part)
+                    }
+                }
+                .padding(.horizontal)
+            }
+
+            // 流程提示（按模式与样张状态）
+            promptArea
 
             // 相机区（真机）/ 模拟器选图
             #if targetEnvironment(simulator)
@@ -68,55 +70,29 @@ struct ReferenceMatchView: View {
             }
             #endif
 
-            // 状态区
+            // 结果面板
             if let result = matchResult {
                 resultPanel(result)
             } else if let errorMessageKey {
                 Text(LocalizedStringKey(errorMessageKey))
                     .font(.caption)
                     .foregroundStyle(AppTheme.ng)
-            } else if mode == .recordSample {
-                Text("reference.match.recordHint")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-            } else if !hasSample {
-                Text("reference.match.noSample")
-                    .font(.caption.bold())
-                    .foregroundStyle(AppTheme.demo)
             }
 
-            // 未选零件时的明确指引（配合按钮禁用态，避免"点不动"的困惑）
-            if selectedPartID == nil {
-                Text("reference.match.selectPartHint")
-                    .font(.caption)
-                    .foregroundStyle(AppTheme.ng)
-            }
-
-            // 快门
+            // 快门 + 相册导入（检测件同样支持相册导入）
             #if !targetEnvironment(simulator)
-            Button {
-                captureTrigger += 1
-            } label: {
-                Text(mode == .recordSample ? "reference.match.record" : "reference.match.shoot")
-                    .font(.headline)
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 8)
-            }
-            .buttonStyle(PrimaryActionButtonStyle())
-            .padding(.horizontal)
-            .disabled(selectedPartID == nil)
-
-            // 学习入口：录样张模式支持从相册导入标准照（已有照片直接"教"App 认零件）
-            if mode == .recordSample {
+            HStack(spacing: 12) {
                 PhotosPicker(selection: $pickerItem, matching: .images) {
-                    Label("reference.match.importSample", systemImage: "photo.on.rectangle")
-                        .font(.subheadline.bold())
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 10)
+                    VStack(spacing: 2) {
+                        Image(systemName: "photo.on.rectangle")
+                            .font(.system(size: 18, weight: .semibold))
+                        Text("capture.importPhoto")
+                            .font(.system(size: 10, weight: .bold))
+                    }
+                    .foregroundStyle(.white)
+                    .frame(width: 64, height: 44)
+                    .background(.black.opacity(0.45), in: RoundedRectangle(cornerRadius: 12))
                 }
-                .buttonStyle(SecondaryActionButtonStyle())
-                .padding(.horizontal)
-                .disabled(selectedPartID == nil)
                 .onChange(of: pickerItem) { _, newItem in
                     guard let newItem else { return }
                     Task {
@@ -125,14 +101,26 @@ struct ReferenceMatchView: View {
                         }
                     }
                 }
+
+                Button {
+                    captureTrigger += 1
+                } label: {
+                    Text(mode == .recordSample ? "reference.match.record" : "reference.match.shoot")
+                        .font(.headline)
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 8)
+                }
+                .buttonStyle(PrimaryActionButtonStyle())
+                .disabled(selectedPartID == nil)
             }
+            .padding(.horizontal)
             #endif
         }
         .themeBackground()
         .navigationTitle("reference.match.title")
         .navigationBarTitleDisplayMode(.inline)
         .onAppear {
-            // 默认选中第一个零件——避免"录入样张"按钮因未选零件被禁用（真机反馈点不动）
+            // 默认选中第一个零件——避免按钮因未选零件被禁用（真机反馈点不动）
             if selectedPartID == nil, let first = parts.first {
                 selectedPartID = first.partIDRaw
             }
@@ -147,6 +135,89 @@ struct ReferenceMatchView: View {
                 Text(LocalizedStringKey(key))
             }
         }
+    }
+
+    // MARK: - 零件片（含样张状态）
+
+    private func partChip(_ part: PartEntity) -> some View {
+        let isSelected = selectedPartID == part.partIDRaw
+        let hasSample = samples.contains { $0.partIDRaw == part.partIDRaw }
+        return Button {
+            selectedPartID = part.partIDRaw
+            matchResult = nil
+            errorMessageKey = nil
+        } label: {
+            VStack(spacing: 4) {
+                HStack(spacing: 4) {
+                    Text(part.partIDRaw)
+                        .font(.caption.bold())
+                    Image(systemName: hasSample ? "checkmark.circle.fill" : "circle")
+                        .font(.caption)
+                        .foregroundStyle(hasSample ? AppTheme.ok : .secondary)
+                }
+                Text(part.nameZh)
+                    .font(.caption2)
+                    .lineLimit(1)
+            }
+            .foregroundStyle(isSelected ? .white : AppTheme.primaryDark)
+            .padding(.horizontal, 12)
+            .padding(.vertical, 8)
+            .background(isSelected ? AppTheme.primary : AppTheme.primaryLight, in: RoundedRectangle(cornerRadius: 12))
+            .overlay(
+                RoundedRectangle(cornerRadius: 12)
+                    .strokeBorder(isSelected ? AppTheme.primary : AppTheme.cardBorder, lineWidth: 1.5)
+            )
+        }
+        .buttonStyle(.plain)
+    }
+
+    // MARK: - 流程提示 + 样张管理（查看/覆盖/删除）
+
+    @ViewBuilder
+    private var promptArea: some View {
+        VStack(spacing: 8) {
+            if let part = selectedPart {
+                Text(LocalizedStringKey(
+                    mode == .recordSample ? "reference.match.recordPrompt \(part.nameZh)" : "reference.match.detectPrompt \(part.nameZh)"
+                ))
+                .font(.subheadline.bold())
+                .foregroundStyle(AppTheme.primaryDark)
+
+                if mode == .recordSample, let sample = selectedSample {
+                    // 样张管理：已录入 → 显示时间 + 覆盖提示 + 删除
+                    HStack(spacing: 14) {
+                        Label {
+                            Text("reference.match.sampleRecorded \(sample.createdAt.formatted(date: .abbreviated, time: .shortened))")
+                        } icon: {
+                            Image(systemName: "checkmark.circle.fill")
+                                .foregroundStyle(AppTheme.ok)
+                        }
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+
+                        Button(role: .destructive) {
+                            deleteSample()
+                        } label: {
+                            Label("reference.match.deleteSample", systemImage: "trash")
+                                .font(.caption.bold())
+                        }
+                        .buttonStyle(.plain)
+                        .foregroundStyle(AppTheme.ng)
+                    }
+                }
+            } else {
+                Text("reference.match.selectPartHint")
+                    .font(.caption)
+                    .foregroundStyle(AppTheme.ng)
+            }
+
+            if mode == .detect, selectedPartID != nil, selectedSample == nil {
+                Text("reference.match.noSample")
+                    .font(.caption.bold())
+                    .foregroundStyle(AppTheme.demo)
+            }
+        }
+        .padding(.horizontal)
     }
 
     // MARK: - 模拟器兜底
@@ -202,8 +273,9 @@ struct ReferenceMatchView: View {
     private func recordSample(partID: String, imageData: Data, points: [CGPoint]) {
         do {
             let path = try ReferenceSampleStore.shared.saveImage(imageData)
-            // 同零件已有样张则替换（样张唯一）
+            // 同零件已有样张则替换（样张唯一，重新录入即覆盖）
             if let existing = samples.first(where: { $0.partIDRaw == partID }) {
+                ReferenceSampleStore.shared.deleteImage(relativePath: existing.imageRelativePath)
                 modelContext.delete(existing)
             }
             let entity = ReferenceSampleEntity(
@@ -219,6 +291,16 @@ struct ReferenceMatchView: View {
         } catch {
             errorMessageKey = "error.saveFailed"
         }
+    }
+
+    /// 删除当前选中零件的样张（样张管理：可删可增）
+    private func deleteSample() {
+        guard let selectedPartID, let sample = samples.first(where: { $0.partIDRaw == selectedPartID }) else { return }
+        ReferenceSampleStore.shared.deleteImage(relativePath: sample.imageRelativePath)
+        modelContext.delete(sample)
+        try? modelContext.save()
+        matchResult = nil
+        errorMessageKey = nil
     }
 
     private func runDetection(partID: String, imageData: Data, points: [CGPoint]) {
@@ -265,7 +347,7 @@ struct ReferenceMatchView: View {
                 drawContour(result.referencePoints, in: context, size: size, color: AppTheme.ok)
                 drawContour(result.detectionPoints, in: context, size: size, color: AppTheme.review)
             }
-            .frame(height: 220)
+            .frame(height: 160)
             .background(Color.black.opacity(0.85), in: RoundedRectangle(cornerRadius: 12))
             .padding(.horizontal)
             Text("reference.match.legend")

@@ -22,10 +22,15 @@ struct ReferenceMatchService: Sendable {
         let contours = (request.results ?? []).map { observation in
             VisionContourService.makeContour(observation: observation)
         }
-        guard let selected = ContourSelector.selectPartContour(from: contours) else {
-            throw AIInferenceError.inferenceFailed("未提取到有效轮廓（请保证零件完整、背景干净）")
+        if let selected = ContourSelector.selectPartContour(from: contours) {
+            return selected
         }
-        return selected
+        // 兜底：真机照片分割质量参差，严格过滤可能全拒（真机"轮廓完全不能用"的根因之一）——
+        // 退回"点数最多的子路径"作为轮廓，保证流程可用；判定仍由相似度阈值把关
+        if let fallback = contours.map(\.normalizedPoints).filter({ $0.count >= 8 }).max(by: { $0.count < $1.count }) {
+            return fallback
+        }
+        throw AIInferenceError.inferenceFailed("未提取到有效轮廓（请保证零件完整、背景干净）")
     }
 
     /// 样张轮廓点（JSON 存取）
@@ -55,15 +60,15 @@ struct ReferenceMatchService: Sendable {
 /// 轮廓选择策略（纯函数，可测）：
 /// 从 Vision 返回的一堆轮廓（含背景噪点/阴影碎片）中选出"最像零件整体轮廓"的一条。
 enum ContourSelector {
-    /// - 过滤 1：轮廓点数量 ≥ 24（碎片噪点剔除）
-    /// - 过滤 2：归一化包围盒面积 ∈ [0.06, 0.98]（太小=噪点，全屏=背景框）
-    /// - 过滤 3：包围盒中心与画面中心距离 ≤ 0.30（零件应在画面中央附近）
+    /// - 过滤 1：轮廓点数量 ≥ 8（碎片噪点剔除；真机分割质量参差，24 点门槛过严）
+    /// - 过滤 2：归一化包围盒面积 ∈ [0.01, 0.98]（太小=噪点，全屏=背景框）
+    /// - 过滤 3：包围盒中心与画面中心距离 ≤ 0.45（手持拍摄宽松居中约束）
     /// - 命中多条时取包围盒面积最大者
     static func selectPartContour(from contours: [AIContour]) -> [CGPoint]? {
         var best: (area: Double, points: [CGPoint])?
         for contour in contours {
             let points = contour.normalizedPoints
-            guard points.count >= 24 else { continue }
+            guard points.count >= 8 else { continue }
             let xs = points.map(\.x)
             let ys = points.map(\.y)
             guard let minX = xs.min(), let maxX = xs.max(),
@@ -71,11 +76,11 @@ enum ContourSelector {
             let width = maxX - minX
             let height = maxY - minY
             let area = Double(width * height)
-            guard area >= 0.06, area <= 0.98 else { continue }
+            guard area >= 0.01, area <= 0.98 else { continue }
             let centerX = (minX + maxX) / 2
             let centerY = (minY + maxY) / 2
             let offset = hypot(centerX - 0.5, centerY - 0.5)
-            guard offset <= 0.30 else { continue }
+            guard offset <= 0.45 else { continue }
             if best == nil || area > best!.area {
                 best = (area, points)
             }
@@ -132,5 +137,11 @@ final class ReferenceSampleStore: @unchecked Sendable {
 
     func url(forRelativePath relativePath: String) -> URL {
         samplesDirectory.deletingLastPathComponent().appendingPathComponent(relativePath)
+    }
+
+    /// 删除样张图片文件（样张管理：删除实体时同步清理磁盘）
+    func deleteImage(relativePath: String) {
+        let url = url(forRelativePath: relativePath)
+        try? fileManager.removeItem(at: url)
     }
 }

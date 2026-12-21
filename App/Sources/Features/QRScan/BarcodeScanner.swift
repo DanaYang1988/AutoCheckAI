@@ -13,11 +13,12 @@ enum BarcodeScanner {
         var symbologyName: String
     }
 
-    /// 支持的码制（协议第 6 条二维码 + 工业常用条形码）
+    /// 支持的码制（协议第 6 条二维码 + 工业常用条形码）。
+    /// 注：Vision 中 Interleaved2of5 的符号名为 .i2of5。
     static let symbologies: [VNBarcodeSymbology] = [
         .qr, .aztec, .pdf417, .dataMatrix,
         .code128, .code39, .code93,
-        .ean13, .ean8, .upce, .itf14, .interleaved2of5
+        .ean13, .ean8, .upce, .itf14, .i2of5
     ]
 
     /// 从图像解码全部条码（同步，Vision perform 为同步 API）。
@@ -51,7 +52,7 @@ extension VNBarcodeSymbology {
         case .code39: "Code39"
         case .code93: "Code93"
         case .itf14: "ITF-14"
-        case .interleaved2of5: "Interleaved2of5"
+        case .i2of5: "Interleaved2of5"
         case .dataMatrix: "DataMatrix"
         case .pdf417: "PDF417"
         case .aztec: "Aztec"

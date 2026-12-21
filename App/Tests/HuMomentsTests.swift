@@ -166,9 +166,9 @@ final class HuMomentsTests: XCTestCase {
 
     @MainActor
     func testContourSelectorRejectsOffCenterLargeContour() {
-        // 大但严重偏角（中心距 > 0.30）→ 视为背景，拒绝
+        // 大但严重偏角（中心距 > 0.45）→ 视为背景，拒绝
         // 密采样方形：面积/点数均达标，唯一拒绝原因是中心偏移
-        let offCenter = denseSquarePoints(scale: 0.5, offsetX: 0.5, offsetY: 0.5)
+        let offCenter = denseSquarePoints(scale: 0.5, offsetX: 0.8, offsetY: 0.8)
         let contours = [makeContour(points: offCenter)]
         XCTAssertNil(ContourSelector.selectPartContour(from: contours))
     }

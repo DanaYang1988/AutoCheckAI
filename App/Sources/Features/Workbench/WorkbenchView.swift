@@ -10,8 +10,10 @@ struct WorkbenchView: View {
     @Query(sort: \PartEntity.partIDRaw) private var parts: [PartEntity]
     @Query(sort: \InspectionRecordEntity.createdAt, order: .reverse) private var records: [InspectionRecordEntity]
     @Query private var collectionImages: [CaptureImageEntity]
+    @Query private var samples: [ReferenceSampleEntity]
 
     private var collectionImageCount: Int { collectionImages.count }
+    private var sampleCount: Int { samples.count }
 
     @State private var path: [WorkbenchRoute] = []
     @State private var flow = InspectionFlowModel()
@@ -99,22 +101,24 @@ struct WorkbenchView: View {
 
     private var entryGrid: some View {
         LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 14) {
+            // 主流程（用户定义）：拍摄标准样件 → 拍摄检测件 → 比对判定，无需车型
             DashboardEntry(
-                title: "workbench.startInspection",
+                title: "workbench.compareInspection",
                 systemImage: "camera.viewfinder",
-                count: nil,
+                count: sampleCount,
                 filled: true
             ) {
-                flow.reset()
-                path.append(.vehicleSelection)
+                path.append(.referenceMatch)
             }
 
+            // AI 试点路径：车型规则检测（PILOT 真实模型/演示模式）
             DashboardEntry(
-                title: "dashboard.vehicleManagement",
+                title: "workbench.vehicleInspection",
                 systemImage: "car.side",
                 count: vehicles.count
             ) {
-                path.append(.vehicleManagement)
+                flow.reset()
+                path.append(.vehicleSelection)
             }
 
             DashboardEntry(
@@ -147,14 +151,6 @@ struct WorkbenchView: View {
                 count: nil
             ) {
                 path.append(.qrScan)
-            }
-
-            DashboardEntry(
-                title: "dashboard.referenceMatch",
-                systemImage: "square.on.square.dashed",
-                count: nil
-            ) {
-                path.append(.referenceMatch)
             }
         }
         .padding(.horizontal)
