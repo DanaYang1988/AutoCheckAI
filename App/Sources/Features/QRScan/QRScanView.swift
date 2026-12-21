@@ -18,6 +18,8 @@ struct QRScanView: View {
     @State private var manualInput = ""
     /// 扫码成功信息（协议第 6 条：扫描二维码能显示零件名称和对应型号）
     @State private var matchedInfo: (partID: String, name: String, modelCode: String)?
+    /// 已识别但未匹配零件库的内容（显示原始内容与条码类型，证明识别链路工作）
+    @State private var rawScan: (content: String, typeName: String)?
 
     var body: some View {
         ZStack {
@@ -45,6 +47,27 @@ struct QRScanView: View {
                             .foregroundStyle(.secondary)
                     }
                     .foregroundStyle(AppTheme.ok)
+                    .padding(.horizontal, 18)
+                    .padding(.vertical, 14)
+                    .background(.white.opacity(0.95), in: RoundedRectangle(cornerRadius: 16))
+                    .padding(.bottom, 24)
+                } else if let raw = rawScan {
+                    // 识别成功但零件库未匹配：黄色面板显示原始内容+条码类型，
+                    // 证明扫码链路工作（协议格式：内容应为零件号或 JSON）
+                    VStack(spacing: 6) {
+                        HStack(spacing: 6) {
+                            Image(systemName: "barcode.viewfinder")
+                            Text("qr.rawRecognized \(raw.typeName)")
+                                .font(.headline)
+                        }
+                        Text(raw.content)
+                            .font(.subheadline.monospaced())
+                            .lineLimit(2)
+                        Text("qr.rawHint")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                    .foregroundStyle(AppTheme.review)
                     .padding(.horizontal, 18)
                     .padding(.vertical, 14)
                     .background(.white.opacity(0.95), in: RoundedRectangle(cornerRadius: 16))
@@ -94,7 +117,7 @@ struct QRScanView: View {
                 .textFieldStyle(.roundedBorder)
                 .frame(maxWidth: 320)
             Button("qr.simulateScan") {
-                handleScan(manualInput)
+                handleScan(manualInput, "manual")
             }
             .buttonStyle(PrimaryActionButtonStyle())
             .frame(maxWidth: 320)
@@ -117,12 +140,13 @@ struct QRScanView: View {
 
     // MARK: - 扫码处理
 
-    private func handleScan(_ content: String) {
+    private func handleScan(_ content: String, typeName: String) {
         guard content != lastContent else { return } // 同一帧重复回调
         lastContent = content
         switch QRCodeParser.parse(content, knownParts: knownParts) {
         case .matched(let modelCode, let partID):
             statusKey = "qr.matched"
+            rawScan = nil
             // 协议第 6 条：显示零件名称和对应型号，短暂展示后自动调用对应零件检测程序
             let name = allParts.first { $0.partIDRaw == partID }?.nameZh ?? partID
             matchedInfo = (partID: partID, name: name, modelCode: modelCode)
@@ -131,13 +155,18 @@ struct QRScanView: View {
             }
         case .unknownPart:
             statusKey = "qr.unknown"
+            rawScan = (content: content, typeName: typeName)
+            matchedInfo = nil
         case .invalid:
             statusKey = "qr.invalid"
+            rawScan = nil
         case .modelMismatch:
             statusKey = "qr.mismatch"
+            rawScan = nil
         }
         DispatchQueue.main.asyncAfter(deadline: .now() + 2.5) {
             statusKey = nil
+            rawScan = nil
             lastContent = nil
         }
     }
@@ -145,7 +174,7 @@ struct QRScanView: View {
 
 /// UIKit 扫码控制器薄壳（会话逻辑在 QRScanService）
 struct QRScanRepresentable: UIViewControllerRepresentable {
-    let onScan: (String) -> Void
+    let onScan: (String, String) -> Void
 
     func makeUIViewController(context: Context) -> QRScanViewController {
         let controller = QRScanViewController()
@@ -162,7 +191,7 @@ final class QRScanViewController: UIViewController {
     private let service = QRScanService()
     private var previewLayer: AVCaptureVideoPreviewLayer?
     private var isStarted = false
-    var onScan: ((String) -> Void)?
+    var onScan: ((String, String) -> Void)?
 
     override func viewDidLoad() {
         super.viewDidLoad()
@@ -254,8 +283,8 @@ final class QRScanViewController: UIViewController {
             layer.frame = view.bounds
             view.layer.insertSublayer(layer, at: 0)
             previewLayer = layer
-            service.onScan = { [weak self] content in
-                self?.onScan?(content)
+            service.onScan = { [weak self] content, typeName in
+                self?.onScan?(content, typeName)
             }
             service.start()
             isStarted = true

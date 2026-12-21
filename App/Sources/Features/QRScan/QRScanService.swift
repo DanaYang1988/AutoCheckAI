@@ -14,8 +14,8 @@ final class QRScanService: NSObject, AVCaptureMetadataOutputObjectsDelegate {
     private let metadataOutput = AVCaptureMetadataOutput()
     private var isConfigured = false
 
-    /// 扫码回调（主线程，内容为二维码原始字符串）
-    var onScan: ((String) -> Void)?
+    /// 扫码回调（主线程，内容 + 条码类型名）
+    var onScan: ((_ content: String, _ typeName: String) -> Void)?
 
     static var isBackCameraAvailable: Bool {
         AVCaptureDevice.default(.builtInWideAngleCamera, for: .video, position: .back) != nil
@@ -108,8 +108,30 @@ final class QRScanService: NSObject, AVCaptureMetadataOutputObjectsDelegate {
     ) {
         guard let object = metadataObjects.first as? AVMetadataMachineReadableCodeObject,
               let content = object.stringValue else { return }
+        let typeName = object.type.displayName
         Task { @MainActor in
-            self.onScan?(content)
+            self.onScan?(content, typeName)
+        }
+    }
+}
+
+extension AVMetadataObject.ObjectType {
+    /// 条码类型显示名（协议/技术术语，不本地化）
+    var displayName: String {
+        switch self {
+        case .qr: "QR 二维码"
+        case .ean13: "EAN-13"
+        case .ean8: "EAN-8"
+        case .upce: "UPC-E"
+        case .code128: "Code128"
+        case .code39: "Code39"
+        case .code93: "Code93"
+        case .itf14: "ITF-14"
+        case .interleaved2of5: "Interleaved2of5"
+        case .dataMatrix: "DataMatrix"
+        case .pdf417: "PDF417"
+        case .aztec: "Aztec"
+        default: rawValue
         }
     }
 }

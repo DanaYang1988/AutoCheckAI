@@ -3824,6 +3824,38 @@
           }
         }
       }
+    },
+    "qr.rawRecognized": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Recognized (%@)"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已识别（%@）"
+          }
+        }
+      }
+    },
+    "qr.rawHint": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Not found in parts library. Per protocol, content should be a part ID (e.g. 111) or JSON {\"model\":\"...\",\"part_id\":\"...\"}."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "零件库未匹配。按协议，扫码内容应为零件号（如 111）或 JSON {\"model\":\"...\",\"part_id\":\"...\"}。"
+          }
+        }
+      }
     }
   },
   "version": "1.0"
