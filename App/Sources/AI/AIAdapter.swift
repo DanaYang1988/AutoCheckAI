@@ -59,6 +59,13 @@ enum ImageUtils {
         context.setFillColor(gray: 114.0 / 255.0, alpha: 1)
         context.fill(CGRect(x: 0, y: 0, width: width, height: height))
 
+        // ⚠️ CG 坐标系原点在左下：须翻转后绘制，缓冲行序才与视觉图像一致
+        // （y=0 顶部）。此前未翻转——缓冲内图像上下颠倒，描边/孔/自动框选/
+        // 检测框全部纵向镜像（真机"自动筛选位置不对"根因；grayPixelBuffer
+        // 早有同款翻转处理，此处遗漏）。letterbox 居中对称，翻转不影响偏移几何。
+        context.translateBy(x: 0, y: CGFloat(height))
+        context.scaleBy(x: 1, y: -1)
+
         let geometry = letterbox(
             imageWidth: cgImage.width, imageHeight: cgImage.height,
             targetWidth: width, targetHeight: height

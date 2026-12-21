@@ -312,6 +312,8 @@ struct ReferenceMatchView: View {
             modelContext.insert(entity)
             try modelContext.save()
             errorMessageKey = nil
+            // 参考设备工作流：录完样张直接进入模板编辑（框选检测区域+阈值+孔）
+            showTemplateEditor = true
             let image = UIImage(data: imageData)?.normalizedOrientation()
             matchResult = MatchOutcome(
                 outcome: ReferenceMatchOutcome(

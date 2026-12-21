@@ -116,6 +116,26 @@ final class ImageDiffTests: XCTestCase {
         XCTAssertEqual(merged[0].height, 0.125, accuracy: 1e-9)
     }
 
+    func testPixelBufferIsNotVerticallyFlipped() throws {
+        // 上半暗、下半亮 → 缓冲亮度网格 y=0（顶部）应为暗。
+        // 回归测试：ImageUtils.pixelBuffer 曾漏 CG 坐标系翻转，
+        // 缓冲上下颠倒导致描边/孔/自动框选纵向镜像（真机"位置不对"根因）
+        let size = CGSize(width: 100, height: 100)
+        let renderer = UIGraphicsImageRenderer(size: size)
+        let image = renderer.image { ctx in
+            UIColor.black.setFill()
+            ctx.fill(CGRect(x: 0, y: 0, width: 100, height: 50))
+            UIColor.white.setFill()
+            ctx.fill(CGRect(x: 0, y: 50, width: 100, height: 50))
+        }
+        let cg = try XCTUnwrap(image.cgImage)
+        let buffer = try XCTUnwrap(ImageUtils.pixelBuffer(from: cg, width: 100, height: 100))
+        let grid = try XCTUnwrap(ImageDiffEngine.luminanceGrid(from: buffer, size: 100))
+        let topMean = grid[0..<(100 * 50)].reduce(0, +) / Float(100 * 50)
+        let bottomMean = grid[(100 * 50)..<10000].reduce(0, +) / Float(100 * 50)
+        XCTAssertLessThan(topMean, bottomMean, "视觉上半（暗）应落在网格顶部（y=0）")
+    }
+
     func testNormalizeInvariantToBrightness() {
         var base = [Float](repeating: 100, count: 64)
         for i in base.indices { base[i] += Float(i % 8) * 10 }
