@@ -39,6 +39,7 @@ final class ImageDiffTests: XCTestCase {
         XCTAssertEqual(outcome.contourSimilarity, 1.0, accuracy: 1e-9)
         XCTAssertGreaterThan(outcome.imageSimilarity, 0.99, "同图应几乎无差异")
         XCTAssertTrue(outcome.diffRegions.isEmpty, "同图不应有显著差异区域")
+        XCTAssertEqual(outcome.score, 0, accuracy: 1e-6)
         XCTAssertEqual(outcome.verdict, .ok)
     }
 
@@ -51,23 +52,56 @@ final class ImageDiffTests: XCTestCase {
         )
         XCTAssertLessThan(outcome.imageSimilarity, 0.99, "局部缺陷应降低图像相似度")
         XCTAssertFalse(outcome.diffRegions.isEmpty, "局部缺陷应标注差异区域")
-        XCTAssertEqual(outcome.verdict, .ng, "存在显著差异 → 不合格")
+        XCTAssertGreaterThan(outcome.score, 0)
         // 标注区域应位于缺陷附近（右下象限）
         let region = outcome.diffRegions.first!
         XCTAssertGreaterThan(region.midX, 0.5)
         XCTAssertGreaterThan(region.midY, 0.5)
     }
 
+    /// 模板区域限定比对（参考设备工作流）：缺陷区域被框选时，区域外内容不稀释分数，
+    /// 小缺陷也能判 NG——这正是"框选检测区域"的意义
+    func testRegionLimitedCompareCatchesSmallDefect() {
+        let sample = syntheticImage(withDefect: false)
+        let detection = syntheticImage(withDefect: true)
+        let defectRegion = CGRect(x: 0.62, y: 0.62, width: 0.22, height: 0.22)
+        let outcome = ReferenceMatchService.match(
+            detectionImage: detection, sampleImage: sample,
+            detectionPoints: rectPoints, referencePoints: rectPoints,
+            regions: [defectRegion], thresholdScore: 400
+        )
+        XCTAssertGreaterThan(outcome.score, 300, "区域限定后局部缺陷应显著拉高差异分")
+        XCTAssertEqual(outcome.verdict, .ng, "分数超过阈值 → 不合格")
+    }
+
     func testVerdictRules() {
-        // 显著差异区域 → NG（无论分数多高）
-        XCTAssertEqual(ReferenceMatchService.verdict(contourSimilarity: 0.99, imageSimilarity: 0.99, strongRegions: 1), .ng)
-        // 综合 ≥ 0.90 → OK
-        XCTAssertEqual(ReferenceMatchService.verdict(contourSimilarity: 1.0, imageSimilarity: 1.0, strongRegions: 0), .ok)
-        XCTAssertEqual(ReferenceMatchService.verdict(contourSimilarity: 0.95, imageSimilarity: 0.90, strongRegions: 0), .ok)
-        // 0.75–0.90 → 复核
-        XCTAssertEqual(ReferenceMatchService.verdict(contourSimilarity: 0.85, imageSimilarity: 0.80, strongRegions: 0), .review)
-        // < 0.75 → NG
-        XCTAssertEqual(ReferenceMatchService.verdict(contourSimilarity: 0.60, imageSimilarity: 0.70, strongRegions: 0), .ng)
+        // 分数 ≥ 阈值 → NG
+        XCTAssertEqual(ReferenceMatchService.verdict(score: 400, thresholdScore: 400), .ng)
+        XCTAssertEqual(ReferenceMatchService.verdict(score: 800, thresholdScore: 400), .ng)
+        // 60%–100% 阈值 → 复核
+        XCTAssertEqual(ReferenceMatchService.verdict(score: 300, thresholdScore: 400), .review)
+        XCTAssertEqual(ReferenceMatchService.verdict(score: 240, thresholdScore: 400), .review)
+        // < 60% 阈值 → OK
+        XCTAssertEqual(ReferenceMatchService.verdict(score: 100, thresholdScore: 400), .ok)
+        XCTAssertEqual(ReferenceMatchService.verdict(score: 0, thresholdScore: 400), .ok)
+        // 阈值可调语义
+        XCTAssertEqual(ReferenceMatchService.verdict(score: 250, thresholdScore: 500), .ok)
+        XCTAssertEqual(ReferenceMatchService.verdict(score: 350, thresholdScore: 500), .review)
+    }
+
+    func testRegionEncodeDecodeRoundTrip() {
+        let regions = [
+            CGRect(x: 0.1, y: 0.2, width: 0.3, height: 0.4),
+            CGRect(x: 0.6, y: 0.6, width: 0.15, height: 0.15)
+        ]
+        let json = ReferenceMatchService.encodeRegions(regions)
+        let decoded = ReferenceMatchService.decodeRegions(json)
+        XCTAssertEqual(decoded.count, 2)
+        XCTAssertEqual(decoded[0].origin.x, 0.1, accuracy: 1e-9)
+        XCTAssertEqual(decoded[0].size.width, 0.3, accuracy: 1e-9)
+        XCTAssertEqual(decoded[1].origin.y, 0.6, accuracy: 1e-9)
+        XCTAssertTrue(ReferenceMatchService.decodeRegions("[]").isEmpty)
+        XCTAssertTrue(ReferenceMatchService.decodeRegions("bad json").isEmpty)
     }
 
     func testMergeAdjacentRegions() {

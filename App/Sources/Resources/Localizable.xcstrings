@@ -4246,13 +4246,173 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Rules: significant difference region → NG; combined = 0.4×contour + 0.6×image, ≥90 OK, 75–90 review, <75 NG"
+            "value": "Rules: diff score = (1 − 0.4×contour − 0.6×image) × 1000; score ≥ threshold → NG, ≥ 60% threshold → review, else OK"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "判定规则：存在显著差异区域 → 不合格（红框标注）；综合相似度 = 0.4×轮廓 + 0.6×图像，≥90 合格，75–90 复核，<75 不合格"
+            "value": "判定规则：差异分 =（1 − 0.4×轮廓 − 0.6×图像）× 1000；分数 ≥ 阈值 → 不合格，≥ 60% 阈值 → 复核，否则合格"
+          }
+        }
+      }
+    },
+    "reference.match.score": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Diff score %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "差异分 %@"
+          }
+        }
+      }
+    },
+    "reference.match.threshold": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Threshold %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "阈值 %@"
+          }
+        }
+      }
+    },
+    "template.edit.title": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Edit template"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "编辑模板"
+          }
+        }
+      }
+    },
+    "template.edit.noImage": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sample image unavailable"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "样张图片不可用"
+          }
+        }
+      }
+    },
+    "template.edit.noRegions": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No regions — drag on the photo to add inspection regions"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "未框选区域——在照片上拖拽框选检测区域"
+          }
+        }
+      }
+    },
+    "template.edit.region": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Region %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "区域 %@"
+          }
+        }
+      }
+    },
+    "template.edit.threshold": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Comparison threshold"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "比对阈值"
+          }
+        }
+      }
+    },
+    "template.edit.thresholdHint": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Diff score = (1 - combined similarity) × 1000; score ≥ threshold → NG. Lower threshold = stricter. Default 400."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "差异分 =（1 - 综合相似度）× 1000；分数 ≥ 阈值判不合格。阈值越小越严格，默认 400。"
+          }
+        }
+      }
+    },
+    "template.edit.clear": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Clear regions"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "清空区域"
+          }
+        }
+      }
+    },
+    "template.edit.save": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Save template"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "保存模板"
           }
         }
       }

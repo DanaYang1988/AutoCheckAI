@@ -20,6 +20,7 @@ struct ReferenceMatchView: View {
     @State private var matchResult: MatchOutcome?
     @State private var errorMessageKey: String?
     @State private var lastImage: UIImage?
+    @State private var showTemplateEditor = false
 
     enum Mode { case recordSample, detect }
 
@@ -135,6 +136,13 @@ struct ReferenceMatchView: View {
                 Text(LocalizedStringKey(key))
             }
         }
+        .sheet(isPresented: $showTemplateEditor) {
+            if let sample = selectedSample {
+                NavigationStack {
+                    TemplateEditView(sample: sample)
+                }
+            }
+        }
     }
 
     // MARK: - 零件片（含样张状态）
@@ -184,7 +192,7 @@ struct ReferenceMatchView: View {
                 .foregroundStyle(AppTheme.primaryDark)
 
                 if mode == .recordSample, let sample = selectedSample {
-                    // 样张管理：已录入 → 显示时间 + 覆盖提示 + 删除
+                    // 样张管理：已录入 → 显示时间 + 模板编辑 + 删除
                     HStack(spacing: 14) {
                         Label {
                             Text("reference.match.sampleRecorded \(sample.createdAt.formatted(date: .abbreviated, time: .shortened))")
@@ -194,6 +202,15 @@ struct ReferenceMatchView: View {
                         }
                         .font(.caption)
                         .foregroundStyle(.secondary)
+
+                        Button {
+                            showTemplateEditor = true
+                        } label: {
+                            Label("template.edit.title", systemImage: "rectangle.dashed")
+                                .font(.caption.bold())
+                        }
+                        .buttonStyle(.plain)
+                        .foregroundStyle(AppTheme.primary)
 
                         Button(role: .destructive) {
                             deleteSample()
@@ -290,8 +307,8 @@ struct ReferenceMatchView: View {
             let image = UIImage(data: imageData)?.normalizedOrientation()
             matchResult = MatchOutcome(
                 outcome: ReferenceMatchOutcome(
-                    similarity: 1.0, contourSimilarity: 1.0, imageSimilarity: 1.0,
-                    verdict: .ok, diffRegions: []
+                    score: 0, similarity: 1.0, contourSimilarity: 1.0, imageSimilarity: 1.0,
+                    thresholdScore: 400, verdict: .ok, diffRegions: []
                 ),
                 detectionPoints: points,
                 referencePoints: points,
@@ -333,7 +350,9 @@ struct ReferenceMatchView: View {
             detectionImage: detectionImage,
             sampleImage: sampleImage,
             detectionPoints: points,
-            referencePoints: referencePoints
+            referencePoints: referencePoints,
+            regions: ReferenceMatchService.decodeRegions(sample.regionsJSON),
+            thresholdScore: sample.thresholdScore
         )
         matchResult = MatchOutcome(
             outcome: outcome,
@@ -357,11 +376,14 @@ struct ReferenceMatchView: View {
     @ViewBuilder
     private func resultPanel(_ result: MatchOutcome) -> some View {
         VStack(spacing: 10) {
-            // 判定：综合相似度 + 裁决
+            // 判定：差异分 / 阈值 + 裁决
             HStack(spacing: 14) {
-                Text("reference.match.similarity \(Int(result.outcome.similarity * 100))")
+                Text("reference.match.score \(Int(result.outcome.score))")
                     .font(.title3.bold())
                     .foregroundStyle(AppTheme.primaryDark)
+                Text("reference.match.threshold \(result.outcome.thresholdScore)")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
                 Text(LocalizedStringKey(verdictKey(result.outcome.verdict)))
                     .font(.subheadline.bold())
                     .statusBadge(verdictColor(result.outcome.verdict))

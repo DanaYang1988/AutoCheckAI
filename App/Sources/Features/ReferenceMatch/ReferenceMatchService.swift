@@ -59,51 +59,78 @@ struct ReferenceMatchService: Sendable {
 
     // MARK: - 综合比对（轮廓 + 图像差异，主流程判定）
 
-    /// 综合比对：轮廓 Hu 相似度 + 按轮廓框对齐的图像差异比对。
-    /// 判定规则（结果页展示，用户要求"有规则"）：
-    /// - 存在显著差异区域 → 不合格（错漏装可疑，标注位置见 diffRegions）
-    /// - 综合相似度（0.4×轮廓 + 0.6×图像）≥ 0.90 → 合格
-    /// - 0.75–0.90 → 复核；< 0.75 → 不合格
+    /// 综合比对：轮廓 Hu 相似度 + 按轮廓框对齐的图像差异比对（可选限定检测区域）。
+    /// 判定规则（参考设备同款语义，结果页展示）：
+    /// - 差异分 = (1 - 综合相似度) × 1000，综合 = 0.4×轮廓 + 0.6×图像
+    /// - 分数 ≥ 阈值（默认 400，每零件可调）→ 不合格
+    /// - ≥ 0.6×阈值 → 复核；否则合格
     static func match(
         detectionImage: UIImage,
         sampleImage: UIImage,
         detectionPoints: [CGPoint],
-        referencePoints: [CGPoint]
+        referencePoints: [CGPoint],
+        regions: [CGRect] = [],
+        thresholdScore: Int = 400
     ) -> ReferenceMatchOutcome {
         let contourSimilarity = HuMoments(points: detectionPoints).similarity(to: HuMoments(points: referencePoints))
         let diff = ImageDiffEngine.compare(
             detectionImage: detectionImage, sampleImage: sampleImage,
-            detectionPoints: detectionPoints, referencePoints: referencePoints
+            detectionPoints: detectionPoints, referencePoints: referencePoints,
+            regions: regions
         )
-        let strongRegions = diff.regions.count
         let combined = 0.4 * contourSimilarity + 0.6 * diff.similarity
+        let score = max(0, (1 - combined) * 1000)
         return ReferenceMatchOutcome(
+            score: score,
             similarity: combined,
             contourSimilarity: contourSimilarity,
             imageSimilarity: diff.similarity,
-            verdict: Self.verdict(contourSimilarity: contourSimilarity, imageSimilarity: diff.similarity, strongRegions: strongRegions),
+            thresholdScore: thresholdScore,
+            verdict: Self.verdict(score: score, thresholdScore: thresholdScore),
             diffRegions: diff.regions
         )
     }
 
-    /// 综合判定（明确规则）
-    static func verdict(contourSimilarity: Double, imageSimilarity: Double, strongRegions: Int) -> ReferenceMatchVerdict {
-        if strongRegions > 0 { return .ng }
-        let combined = 0.4 * contourSimilarity + 0.6 * imageSimilarity
-        if combined >= 0.90 { return .ok }
-        if combined >= 0.75 { return .review }
-        return .ng
+    /// 差异分判定（明确规则：≥阈值 NG，≥0.6×阈值 复核，否则 OK）
+    static func verdict(score: Double, thresholdScore: Int) -> ReferenceMatchVerdict {
+        let threshold = Double(thresholdScore)
+        if score >= threshold { return .ng }
+        if score >= threshold * 0.6 { return .review }
+        return .ok
+    }
+
+    // MARK: - 模板区域编解码
+
+    static func encodeRegions(_ regions: [CGRect]) -> String {
+        let array = regions.map { [$0.minX, $0.minY, $0.width, $0.height] }
+        let data = try! JSONSerialization.data(withJSONObject: array)
+        return String(data: data, encoding: .utf8)!
+    }
+
+    static func decodeRegions(_ json: String) -> [CGRect] {
+        guard let data = json.data(using: .utf8),
+              let array = try? JSONSerialization.jsonObject(with: data) as? [[Double]] else {
+            return []
+        }
+        return array.compactMap { values in
+            guard values.count == 4 else { return nil }
+            return CGRect(x: values[0], y: values[1], width: values[2], height: values[3])
+        }
     }
 }
 
 /// 综合比对结果（结果页展示：双图对照 + 差异标注 + 分数明细）
 struct ReferenceMatchOutcome {
-    /// 综合相似度（判定用）
+    /// 差异分 0-1000（越大差异越大，≥阈值判 NG）
+    var score: Double
+    /// 综合相似度（1 - score/1000）
     var similarity: Double
     /// 轮廓 Hu 相似度
     var contourSimilarity: Double
     /// 图像差异相似度（按轮廓框对齐逐像素比对）
     var imageSimilarity: Double
+    /// 判定阈值（零件级可调）
+    var thresholdScore: Int
     var verdict: ReferenceMatchVerdict
     /// 显著差异区域（检测件图像归一化坐标，结果页画红框标注位置）
     var diffRegions: [CGRect]
@@ -194,12 +221,13 @@ enum ImageDiffEngine {
         )
     }
 
-    /// 主入口：比较检测件与样张
+    /// 主入口：比较检测件与样张（regions 非空时仅在这些模板区域内比对）
     static func compare(
         detectionImage: UIImage,
         sampleImage: UIImage,
         detectionPoints: [CGPoint],
-        referencePoints: [CGPoint]
+        referencePoints: [CGPoint],
+        regions: [CGRect] = []
     ) -> DiffResult {
         guard let detCG = detectionImage.cgImage,
               let sampleCG = sampleImage.cgImage,
@@ -215,33 +243,65 @@ enum ImageDiffEngine {
         let detCrop = normalize(alignCrop(detGrid, bbox: detBBox))
         let refCrop = normalize(alignCrop(refGrid, bbox: refBBox))
 
+        // 模板区域掩码：非空时比对限定在框选区域（参考设备模板工作流）
+        var weights: [Float]? = nil
+        if !regions.isEmpty {
+            let geometry = ImageUtils.letterbox(
+                imageWidth: detCG.width, imageHeight: detCG.height, targetWidth: 640, targetHeight: 640
+            )
+            var mask = [Float](repeating: 0, count: canvasSize * canvasSize)
+            for region in regions {
+                // 原图归一化区域 → 640 画布归一化 → 掩码栅格
+                let cx0 = (CGFloat(region.minX) * CGFloat(detCG.width) * geometry.scale + geometry.dx) / 640.0
+                let cy0 = (CGFloat(region.minY) * CGFloat(detCG.height) * geometry.scale + geometry.dy) / 640.0
+                let cx1 = (CGFloat(region.maxX) * CGFloat(detCG.width) * geometry.scale + geometry.dx) / 640.0
+                let cy1 = (CGFloat(region.maxY) * CGFloat(detCG.height) * geometry.scale + geometry.dy) / 640.0
+                for y in max(Int(cy0 * CGFloat(canvasSize)), 0)..<min(Int(cy1 * CGFloat(canvasSize)) + 1, canvasSize) {
+                    for x in max(Int(cx0 * CGFloat(canvasSize)), 0)..<min(Int(cx1 * CGFloat(canvasSize)) + 1, canvasSize) {
+                        mask[y * canvasSize + x] = 1
+                    }
+                }
+            }
+            weights = alignCrop(mask, bbox: detBBox)
+        }
+
         var totalDiff: Float = 0
+        var totalWeight: Float = 0
         let diffMap = (0..<detCrop.count).map { i -> Float in
             let d = abs(detCrop[i] - refCrop[i])
-            totalDiff += d
+            let w = weights?[i] ?? 1
+            totalDiff += d * w
+            totalWeight += w
             return d
         }
-        let meanDiff = totalDiff / Float(diffMap.count)
+        let meanDiff = totalWeight > 1e-6 ? totalDiff / totalWeight : 0
         // 归一化后 |a-b| 对无关内容期望 ≈ 1.4，用 /2 映射到 [0,1] 相似度
         let similarity = max(0, min(1, 1 - Double(meanDiff) / 2.0))
 
-        // 分块找显著差异区域（标注位置）
+        // 分块找显著差异区域（标注位置；区域外块跳过）
         let gridCount = canvasSize / blockSize  // 8
-        var blockMeans = [Float](repeating: 0, count: gridCount * gridCount)
+        var blockMeans = [Float](repeating: -1, count: gridCount * gridCount)
         for by in 0..<gridCount {
             for bx in 0..<gridCount {
                 var sum: Float = 0
+                var wsum: Float = 0
                 for py in 0..<blockSize {
                     for px in 0..<blockSize {
                         let x = bx * blockSize + px, y = by * blockSize + py
-                        sum += diffMap[y * canvasSize + x]
+                        let w = weights?[y * canvasSize + x] ?? 1
+                        sum += diffMap[y * canvasSize + x] * w
+                        wsum += w
                     }
                 }
-                blockMeans[by * gridCount + bx] = sum / Float(blockSize * blockSize)
+                // 区域覆盖不足 1/4 的块不计
+                blockMeans[by * gridCount + bx] = wsum > Float(blockSize * blockSize) * 0.25
+                    ? sum / wsum
+                    : -1
             }
         }
-        let blockMean = blockMeans.reduce(0, +) / Float(blockMeans.count)
-        let blockVar = blockMeans.reduce(0) { $0 + ($1 - blockMean) * ($1 - blockMean) } / Float(blockMeans.count)
+        let validBlocks = blockMeans.filter { $0 >= 0 }
+        let blockMean = validBlocks.isEmpty ? 0 : validBlocks.reduce(0, +) / Float(validBlocks.count)
+        let blockVar = validBlocks.isEmpty ? 0 : validBlocks.reduce(0) { $0 + ($1 - blockMean) * ($1 - blockMean) } / Float(validBlocks.count)
         let threshold = max(strongBlockThreshold, blockMean + 1.5 * sqrt(blockVar))
 
         var regions: [CGRect] = []
@@ -346,7 +406,8 @@ enum ContourSelector {
     }
 }
 
-/// 标准样张（零件标准照 + 轮廓点）。
+/// 标准样张（零件标准照 + 轮廓点 + 模板配置）。
+/// 模板配置（参考设备同款工作流）：检测区域框选 + 比对差异分阈值。
 @Model
 final class ReferenceSampleEntity {
     @Attribute(.unique) var sampleID: String
@@ -354,13 +415,27 @@ final class ReferenceSampleEntity {
     var imageRelativePath: String
     /// 轮廓点 JSON（归一化坐标）
     var contourPointsJSON: String
+    /// 检测区域 JSON（[[x,y,w,h]...] 归一化；空数组 = 全图比对）
+    var regionsJSON: String
+    /// 比对差异分阈值（0-1000，默认 400；分数 = (1-综合相似度)×1000，≥阈值判 NG）
+    var thresholdScore: Int
     var createdAt: Date
 
-    init(sampleID: String, partIDRaw: String, imageRelativePath: String, contourPointsJSON: String, createdAt: Date = Date()) {
+    init(
+        sampleID: String,
+        partIDRaw: String,
+        imageRelativePath: String,
+        contourPointsJSON: String,
+        regionsJSON: String = "[]",
+        thresholdScore: Int = 400,
+        createdAt: Date = Date()
+    ) {
         self.sampleID = sampleID
         self.partIDRaw = partIDRaw
         self.imageRelativePath = imageRelativePath
         self.contourPointsJSON = contourPointsJSON
+        self.regionsJSON = regionsJSON
+        self.thresholdScore = thresholdScore
         self.createdAt = createdAt
     }
 }
