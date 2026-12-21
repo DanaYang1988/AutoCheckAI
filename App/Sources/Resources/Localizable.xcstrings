@@ -4016,6 +4016,38 @@
           }
         }
       }
+    },
+    "qr.scanShutter": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Scan"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "扫码"
+          }
+        }
+      }
+    },
+    "qr.notDetected": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No barcode detected — aim at the code and keep it clear"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "未识别到条码——请对准条码并保持清晰"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

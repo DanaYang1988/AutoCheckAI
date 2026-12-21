@@ -1,10 +1,10 @@
-import AVFoundation
+import PhotosUI
 import SwiftUI
 import SwiftData
-import UIKit
 
-/// 扫码页：相机实时扫码（模拟器降级为手动输入零件号）。
-/// 识别成功 → 自动匹配车型+零件 → 回调进入检测流程（协议：扫码自动调用对应零件检测程序）。
+/// 扫码页：拍照式识别（对准条码 → 点击快门 → Vision 解码），
+/// 取代 AVCaptureMetadataOutput 直播扫描（真机不派发结果，见 BarcodeScanner 注释）。
+/// 识别成功 → 显示零件名称和对应型号（协议第 6 条）→ 自动进入对应零件检测程序。
 struct QRScanView: View {
     @Environment(\.modelContext) private var modelContext
     @Query private var allParts: [PartEntity]
@@ -18,17 +18,28 @@ struct QRScanView: View {
     @State private var manualInput = ""
     /// 扫码成功信息（协议第 6 条：扫描二维码能显示零件名称和对应型号）
     @State private var matchedInfo: (partID: String, name: String, modelCode: String)?
-    /// 已识别但未匹配零件库的内容（显示原始内容与条码类型，证明识别链路工作）
+    /// 已识别但未匹配零件库的内容（显示原始内容与码制类型，证明识别链路工作）
     @State private var rawScan: (content: String, typeName: String)?
+
+    @State private var captureTrigger = 0
+    @State private var focusPoint: CGPoint?
+    @State private var zoomFactor: CGFloat = 1
+    @State private var pickerItem: PhotosPickerItem?
 
     var body: some View {
         ZStack {
             #if targetEnvironment(simulator)
             simulatorInput
             #else
-            QRScanRepresentable(onScan: handleScan)
-            scanFrame
+            CameraView(
+                captureTrigger: $captureTrigger,
+                focusPoint: $focusPoint,
+                zoomFactor: $zoomFactor,
+                onCapture: handlePhoto
+            )
             #endif
+
+            scanFrame
 
             VStack {
                 Spacer()
@@ -50,9 +61,9 @@ struct QRScanView: View {
                     .padding(.horizontal, 18)
                     .padding(.vertical, 14)
                     .background(.white.opacity(0.95), in: RoundedRectangle(cornerRadius: 16))
-                    .padding(.bottom, 24)
+                    .padding(.bottom, 16)
                 } else if let raw = rawScan {
-                    // 识别成功但零件库未匹配：黄色面板显示原始内容+条码类型，
+                    // 识别成功但零件库未匹配：黄色面板显示原始内容+码制类型，
                     // 证明扫码链路工作（协议格式：内容应为零件号或 JSON）
                     VStack(spacing: 6) {
                         HStack(spacing: 6) {
@@ -66,12 +77,13 @@ struct QRScanView: View {
                         Text("qr.rawHint")
                             .font(.caption)
                             .foregroundStyle(.secondary)
+                            .multilineTextAlignment(.center)
                     }
                     .foregroundStyle(AppTheme.review)
                     .padding(.horizontal, 18)
                     .padding(.vertical, 14)
                     .background(.white.opacity(0.95), in: RoundedRectangle(cornerRadius: 16))
-                    .padding(.bottom, 24)
+                    .padding(.bottom, 16)
                 } else if let statusKey {
                     Text(LocalizedStringKey(statusKey))
                         .font(.subheadline.bold())
@@ -79,7 +91,7 @@ struct QRScanView: View {
                         .padding(.horizontal, 14)
                         .padding(.vertical, 8)
                         .background(.white.opacity(0.92), in: Capsule())
-                        .padding(.bottom, 24)
+                        .padding(.bottom, 16)
                 } else {
                     Text("qr.scanHint")
                         .font(.footnote)
@@ -87,8 +99,61 @@ struct QRScanView: View {
                         .padding(.horizontal, 14)
                         .padding(.vertical, 8)
                         .background(.black.opacity(0.5), in: Capsule())
-                        .padding(.bottom, 24)
+                        .padding(.bottom, 16)
                 }
+
+                #if !targetEnvironment(simulator)
+                HStack {
+                    // 相册选码图（测试码图/已有条码照片）
+                    PhotosPicker(selection: $pickerItem, matching: .images) {
+                        VStack(spacing: 2) {
+                            Image(systemName: "photo.on.rectangle")
+                                .font(.system(size: 18, weight: .semibold))
+                            Text("capture.importPhoto")
+                                .font(.system(size: 10, weight: .bold))
+                        }
+                        .foregroundStyle(.white)
+                        .frame(width: 64, height: 44)
+                        .background(.black.opacity(0.45), in: RoundedRectangle(cornerRadius: 12))
+                    }
+                    .onChange(of: pickerItem) { _, newItem in
+                        guard let newItem else { return }
+                        Task {
+                            if let data = try? await newItem.loadTransferable(type: Data.self) {
+                                await MainActor.run { handlePhoto(data) }
+                            }
+                        }
+                    }
+
+                    Spacer()
+
+                    Button {
+                        captureTrigger += 1
+                    } label: {
+                        VStack(spacing: 2) {
+                            Circle()
+                                .strokeBorder(.white, lineWidth: 4)
+                                .frame(width: 72, height: 72)
+                                .overlay(Circle().fill(.white).padding(6))
+                                .overlay {
+                                    Image(systemName: "barcode.viewfinder")
+                                        .font(.system(size: 24, weight: .bold))
+                                        .foregroundStyle(AppTheme.primaryDark)
+                                }
+                            Text("qr.scanShutter")
+                                .font(.caption.bold())
+                                .foregroundStyle(.white)
+                        }
+                    }
+                    .buttonStyle(.plain)
+
+                    Spacer()
+
+                    Color.clear.frame(width: 64, height: 44)
+                }
+                .padding(.horizontal, 24)
+                .padding(.bottom, 24)
+                #endif
             }
         }
         .themeBackground()
@@ -106,7 +171,7 @@ struct QRScanView: View {
         }
     }
 
-    // MARK: - 模拟器：手动输入兜底
+    // MARK: - 模拟器：手动输入兜底 + 选码图
 
     private var simulatorInput: some View {
         VStack(spacing: 16) {
@@ -121,6 +186,17 @@ struct QRScanView: View {
             }
             .buttonStyle(PrimaryActionButtonStyle())
             .frame(maxWidth: 320)
+            PhotosPicker(selection: $pickerItem, matching: .images) {
+                Label("capture.importPhoto", systemImage: "photo.on.rectangle")
+            }
+            .onChange(of: pickerItem) { _, newItem in
+                guard let newItem else { return }
+                Task {
+                    if let data = try? await newItem.loadTransferable(type: Data.self) {
+                        await MainActor.run { handlePhoto(data) }
+                    }
+                }
+            }
         }
         .padding()
     }
@@ -138,10 +214,25 @@ struct QRScanView: View {
         .allowsHitTesting(false)
     }
 
+    // MARK: - 拍照识别
+
+    private func handlePhoto(_ data: Data) {
+        guard let image = UIImage(data: data)?.normalizedOrientation() else {
+            statusKey = "error.imageProcessing"
+            return
+        }
+        let results = BarcodeScanner.decode(image: image)
+        guard let first = results.first else {
+            statusKey = "qr.notDetected"
+            return
+        }
+        handleScan(first.content, typeName: first.symbologyName)
+    }
+
     // MARK: - 扫码处理
 
     private func handleScan(_ content: String, typeName: String) {
-        guard content != lastContent else { return } // 同一帧重复回调
+        guard content != lastContent else { return } // 同一内容重复回调
         lastContent = content
         switch QRCodeParser.parse(content, knownParts: knownParts) {
         case .matched(let modelCode, let partID):
@@ -169,144 +260,5 @@ struct QRScanView: View {
             rawScan = nil
             lastContent = nil
         }
-    }
-}
-
-/// UIKit 扫码控制器薄壳（会话逻辑在 QRScanService）
-struct QRScanRepresentable: UIViewControllerRepresentable {
-    let onScan: (String, String) -> Void
-
-    func makeUIViewController(context: Context) -> QRScanViewController {
-        let controller = QRScanViewController()
-        controller.onScan = onScan
-        return controller
-    }
-
-    func updateUIViewController(_ uiViewController: QRScanViewController, context: Context) {
-        uiViewController.onScan = onScan
-    }
-}
-
-final class QRScanViewController: UIViewController {
-    private let service = QRScanService()
-    private var previewLayer: AVCaptureVideoPreviewLayer?
-    private var isStarted = false
-    var onScan: ((String, String) -> Void)?
-
-    override func viewDidLoad() {
-        super.viewDidLoad()
-        view.backgroundColor = .black
-        // 方向同步：预览层 + 元数据连接方向跟随界面（与相机页同一修复）；
-        // 必须 beginGenerating——否则 iPad 上设备方向通知可能不派发
-        UIDevice.current.beginGeneratingDeviceOrientationNotifications()
-        NotificationCenter.default.addObserver(
-            self, selector: #selector(deviceOrientationChanged),
-            name: UIDevice.orientationDidChangeNotification, object: nil
-        )
-        Task {
-            await setup()
-        }
-    }
-
-    deinit {
-        NotificationCenter.default.removeObserver(self)
-    }
-
-    override func viewWillAppear(_ animated: Bool) {
-        super.viewWillAppear(animated)
-        if !isStarted, QRScanService.authorizationStatus == .authorized {
-            service.start()
-            isStarted = true
-        }
-        syncOrientation()
-    }
-
-    override func viewWillDisappear(_ animated: Bool) {
-        super.viewWillDisappear(animated)
-        service.stop()
-        isStarted = false
-    }
-
-    override func viewWillTransition(to size: CGSize, with coordinator: UIViewControllerTransitionCoordinator) {
-        super.viewWillTransition(to: size, with: coordinator)
-        coordinator.animate(alongsideTransition: nil) { [weak self] _ in
-            self?.syncOrientation()
-        }
-    }
-
-    override func viewDidLayoutSubviews() {
-        super.viewDidLayoutSubviews()
-        previewLayer?.frame = view.bounds
-        // 布局尺寸变化 = 旋转已发生：兜底再同步一次
-        syncOrientation()
-    }
-
-    @objc private func deviceOrientationChanged() {
-        syncOrientation()
-    }
-
-    private func syncOrientation() {
-        guard let previewLayer else { return }
-        let angle: CGFloat? =
-            (view.window?.windowScene?.interfaceOrientation)?.videoRotationAngle
-            ?? UIDevice.current.orientation.videoRotationAngle
-        guard let angle else { return }
-        if let connection = previewLayer.connection, connection.isVideoRotationAngleSupported(angle) {
-            connection.videoRotationAngle = angle
-        }
-        service.setVideoRotationAngle(angle)
-    }
-
-    private func setup() async {
-        guard QRScanService.isBackCameraAvailable else {
-            showMessage(NSLocalizedString("camera.unavailable", comment: ""))
-            return
-        }
-        switch QRScanService.authorizationStatus {
-        case .authorized:
-            configureAndStart()
-        case .notDetermined:
-            if await QRScanService.requestAccess() {
-                configureAndStart()
-            } else {
-                showMessage(NSLocalizedString("capture.permissionDenied", comment: ""))
-            }
-        default:
-            showMessage(NSLocalizedString("capture.permissionDenied", comment: ""))
-        }
-    }
-
-    private func configureAndStart() {
-        do {
-            try service.configure()
-            let layer = service.makePreviewLayer()
-            layer.frame = view.bounds
-            view.layer.insertSublayer(layer, at: 0)
-            previewLayer = layer
-            service.onScan = { [weak self] content, typeName in
-                self?.onScan?(content, typeName)
-            }
-            service.start()
-            isStarted = true
-            // 预览层创建后补首次方向同步（同相机页：启动即横屏场景的方向修正）
-            syncOrientation()
-        } catch {
-            showMessage(NSLocalizedString("camera.unavailable", comment: ""))
-        }
-    }
-
-    private func showMessage(_ text: String) {
-        let label = UILabel()
-        label.text = text
-        label.textColor = .white
-        label.numberOfLines = 0
-        label.textAlignment = .center
-        label.translatesAutoresizingMaskIntoConstraints = false
-        view.addSubview(label)
-        NSLayoutConstraint.activate([
-            label.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 32),
-            label.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -32),
-            label.centerYAnchor.constraint(equalTo: view.centerYAnchor)
-        ])
     }
 }
