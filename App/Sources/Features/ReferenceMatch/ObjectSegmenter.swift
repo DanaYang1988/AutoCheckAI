@@ -91,19 +91,22 @@ enum ObjectSegmenter {
             let cx = current % width, cy = current / width
             boundary.append((cx, cy))
             var moved = false
-            for k in 0..<8 {
-                let d = dirs[(backtrack + k) % 8]
+            // ⚠️ 从回溯方向"顺时针下一位"开始扫描（k=1...8）——跳过刚来的格子，
+            // 否则会与上一格 ping-pong 死循环（CI 测试暴露：80×60 矩形只描出 6 点）
+            for k in 1...8 {
+                let dIndex = (backtrack + k) % 8
+                let d = dirs[dIndex]
                 let nx = cx + d.0, ny = cy + d.1
                 guard nx >= 0, nx < width, ny >= 0, ny < height else { continue }
                 if component.contains(ny * width + nx) {
                     current = ny * width + nx
-                    backtrack = (backtrack + k + 4) % 8  // 反向即新来路
+                    backtrack = (dIndex + 4) % 8  // 反向即新来路
                     moved = true
                     break
                 }
             }
             if !moved { break }
-            if current == start, boundary.count > 4 { break }
+            if current == start, boundary.count > 2 { break }
         }
         return boundary
     }
