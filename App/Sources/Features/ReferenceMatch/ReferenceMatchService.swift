@@ -79,7 +79,11 @@ struct ReferenceMatchService: Sendable {
             regions: regions
         )
         let combined = 0.4 * contourSimilarity + 0.6 * diff.similarity
-        let score = max(0, (1 - combined) * 1000)
+        let meanScore = max(0, (1 - combined) * 1000)
+        // 差异分取整体均值分与最强差异块分的较大者：
+        // 局部缺件/多件/遮挡只在个别块内显著，均值会被整体稀释（参考设备
+        // "被盖住了就七八百判 NG" 的语义——局部强差异必须直接拉高分数）
+        let score = max(meanScore, diff.peakScore)
         return ReferenceMatchOutcome(
             score: score,
             similarity: combined,
@@ -147,6 +151,8 @@ enum ImageDiffEngine {
     struct DiffResult {
         var similarity: Double
         var regions: [CGRect]
+        /// 最强差异块分（0-1000）：最强块均值 /2 ×1000，上限 1000；无显著块为 0
+        var peakScore: Double
     }
 
     /// 灰度亮度矩阵（BGRA 缓冲 → 128×128 亮度，y=0 在顶部）
@@ -237,7 +243,7 @@ enum ImageDiffEngine {
               let refGrid = luminanceGrid(from: sampleBuffer),
               let detBBox = bbox(of: detectionPoints),
               let refBBox = bbox(of: referencePoints) else {
-            return DiffResult(similarity: 0, regions: [])
+            return DiffResult(similarity: 0, regions: [], peakScore: 0)
         }
 
         let detCrop = normalize(alignCrop(detGrid, bbox: detBBox))
@@ -315,6 +321,10 @@ enum ImageDiffEngine {
                 regions.append(blockRect)
             }
         }
+        // 最强差异块分：无显著块为 0；显著块按均值 /2 ×1000（上限 1000）
+        let maxBlock = validBlocks.max() ?? 0
+        let peakScore = maxBlock > threshold ? min(1000, Double(maxBlock / 2) * 1000) : 0
+
         // 最多标注 4 处（按差异强度排序已在块遍历内近似），并合并相邻块
         let merged = mergeAdjacent(regions)
         // 块坐标（640 画布归一化）→ 原图坐标（letterbox 反变换，与检测框同约定）
@@ -331,7 +341,7 @@ enum ImageDiffEngine {
                 width: max(min(pw, 1), 0), height: max(min(ph, 1), 0)
             )
         }
-        return DiffResult(similarity: similarity, regions: merged.prefix(4).map(unmap))
+        return DiffResult(similarity: similarity, regions: merged.prefix(4).map(unmap), peakScore: peakScore)
     }
 
     /// 相邻块合并（8 邻域），避免同一差异拆成多个标注框

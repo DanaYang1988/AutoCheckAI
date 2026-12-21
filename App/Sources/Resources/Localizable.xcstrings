@@ -4246,13 +4246,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Rules: diff score = (1 − 0.4×contour − 0.6×image) × 1000; score ≥ threshold → NG, ≥ 60% threshold → review, else OK"
+            "value": "Rules: diff score = max(overall mean, strongest-block) × 1000; score ≥ threshold → NG, ≥ 60% threshold → review, else OK. Local defect/occlusion spikes the score directly."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "判定规则：差异分 =（1 − 0.4×轮廓 − 0.6×图像）× 1000；分数 ≥ 阈值 → 不合格，≥ 60% 阈值 → 复核，否则合格"
+            "value": "判定规则：差异分 =（整体均值分 与 最强差异块分 的较大者）× 1000；分数 ≥ 阈值 → 不合格，≥ 60% 阈值 → 复核，否则合格。局部缺件/遮挡会直接拉高分数。"
           }
         }
       }
