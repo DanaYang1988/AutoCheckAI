@@ -389,13 +389,21 @@ struct ReferenceMatchView: View {
                     .statusBadge(verdictColor(result.outcome.verdict))
             }
 
-            // 双图对照：标准样张 | 检测件（红框=差异标注位置）
+            // 双图对照：标准样张 | 检测件（描边叠加 + 红框=差异标注位置）
             HStack(spacing: 12) {
                 if let sampleImage = result.sampleImage {
-                    comparisonImage(sampleImage, label: "reference.match.sampleImage", borderColor: AppTheme.ok, regions: [])
+                    comparisonImage(
+                        sampleImage, label: "reference.match.sampleImage",
+                        borderColor: AppTheme.ok, regions: [],
+                        outline: result.referencePoints, outlineColor: AppTheme.ok
+                    )
                 }
                 if let detectionImage = result.detectionImage {
-                    comparisonImage(detectionImage, label: "reference.match.detectionImage", borderColor: AppTheme.review, regions: result.outcome.diffRegions)
+                    comparisonImage(
+                        detectionImage, label: "reference.match.detectionImage",
+                        borderColor: AppTheme.review, regions: result.outcome.diffRegions,
+                        outline: result.detectionPoints, outlineColor: AppTheme.review
+                    )
                 }
             }
             .padding(.horizontal)
@@ -436,12 +444,15 @@ struct ReferenceMatchView: View {
         }
     }
 
-    /// 对照图卡片：图像以自身宽高比适配，差异区域按归一化坐标精确映射红框
+    /// 对照图卡片：图像以自身宽高比适配；轮廓描边（追踪轮廓）叠加在照片上，
+    /// 差异区域按归一化坐标精确映射红框
     private func comparisonImage(
         _ image: UIImage,
         label: LocalizedStringKey,
         borderColor: Color,
-        regions: [CGRect]
+        regions: [CGRect],
+        outline: [CGPoint],
+        outlineColor: Color
     ) -> some View {
         VStack(spacing: 4) {
             ZStack {
@@ -450,6 +461,23 @@ struct ReferenceMatchView: View {
                     .aspectRatio(image.size, contentMode: .fit)
                     .clipShape(RoundedRectangle(cornerRadius: 8))
                 GeometryReader { geo in
+                    // 轮廓描边（追踪轮廓，黄色/绿色多边形）
+                    if outline.count >= 3 {
+                        Path { path in
+                            path.move(to: CGPoint(
+                                x: outline[0].x * geo.size.width,
+                                y: outline[0].y * geo.size.height
+                            ))
+                            for point in outline.dropFirst() {
+                                path.addLine(to: CGPoint(
+                                    x: point.x * geo.size.width,
+                                    y: point.y * geo.size.height
+                                ))
+                            }
+                            path.closeSubpath()
+                        }
+                        .stroke(outlineColor, lineWidth: 2)
+                    }
                     ForEach(Array(regions.enumerated()), id: \.offset) { _, region in
                         RoundedRectangle(cornerRadius: 2)
                             .strokeBorder(AppTheme.ng, lineWidth: 2.5)

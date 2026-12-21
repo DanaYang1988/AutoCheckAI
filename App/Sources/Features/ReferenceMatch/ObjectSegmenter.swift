@@ -39,9 +39,9 @@ enum ObjectSegmenter {
             }
         }
 
-        // 2. 二值化（暗类 = true）
+        // 2. 二值化（暗类 = true；≤ 阈值——矩形值恰等于阈值时必须归入暗类）
         var dark = [Bool](repeating: false, count: total)
-        for (i, v) in grid.enumerated() { dark[i] = v < Float(threshold) }
+        for (i, v) in grid.enumerated() { dark[i] = v <= Float(threshold) }
 
         // 3. 与边缘连通的类视为背景（零件在画面内，背景触边）
         let darkTouchesBorder = touchesBorder(dark, width: width, height: height)
@@ -51,10 +51,16 @@ enum ObjectSegmenter {
         guard let component = largestComponent(objectClass, width: width, height: height),
               !component.isEmpty else { return nil }
 
-        // 5. 边界点（4 邻域接触背景的成员）+ 质心角排序
-        let boundary = boundaryCells(of: component, objectClass: objectClass, width: width, height: height)
-        guard boundary.count >= 4 else { return nil }
-        let ordered = orderByAngleAroundCentroid(boundary, width: width, height: height)
+        // 5. 轮廓追踪：Moore 8 邻域顺时针绕边界一周（准确沿零件边缘走一圈）
+        //    失败退回边界点质心角排序
+        var ordered = traceBoundary(of: component, width: width, height: height)
+        if ordered.count < 4 {
+            ordered = orderByAngleAroundCentroid(
+                boundaryCells(of: component, objectClass: objectClass, width: width, height: height),
+                width: width, height: height
+            )
+        }
+        guard ordered.count >= 4 else { return nil }
 
         // 6. 降采样（上限 256 点）+ 归一化
         let step = max(1, ordered.count / 256)
@@ -65,6 +71,41 @@ enum ObjectSegmenter {
                 y: Double($0.1) / Double(height - 1)
             )
         }
+    }
+
+    /// Moore 邻域追踪（8 连通顺时针边界）：从最上最左成员出发沿边界绕行一周。
+    /// 返回有序边界单元格序列（追踪轮廓，适合描边与 Hu 矩）。
+    static func traceBoundary(of component: Set<Int>, width: Int, height: Int) -> [(Int, Int)] {
+        guard let start = component.min(by: {
+            let (x0, y0) = ($0 % width, $0 / width)
+            let (x1, y1) = ($1 % width, $1 / width)
+            return y0 == y1 ? x0 < x1 : y0 < y1
+        }) else { return [] }
+        // 8 邻域方向（顺时针，y 向下屏幕坐标）
+        let dirs = [(-1, 0), (-1, -1), (0, -1), (1, -1), (1, 0), (1, 1), (0, 1), (-1, 1)]
+        var boundary: [(Int, Int)] = []
+        var current = start
+        var backtrack = 0  // 来路方向索引（起点西侧必为非成员）
+        let maxSteps = component.count * 8 + 8
+        for _ in 0..<maxSteps {
+            let cx = current % width, cy = current / width
+            boundary.append((cx, cy))
+            var moved = false
+            for k in 0..<8 {
+                let d = dirs[(backtrack + k) % 8]
+                let nx = cx + d.0, ny = cy + d.1
+                guard nx >= 0, nx < width, ny >= 0, ny < height else { continue }
+                if component.contains(ny * width + nx) {
+                    current = ny * width + nx
+                    backtrack = (backtrack + k + 4) % 8  // 反向即新来路
+                    moved = true
+                    break
+                }
+            }
+            if !moved { break }
+            if current == start, boundary.count > 4 { break }
+        }
+        return boundary
     }
 
     /// 该类是否接触画布边缘（BFS）
