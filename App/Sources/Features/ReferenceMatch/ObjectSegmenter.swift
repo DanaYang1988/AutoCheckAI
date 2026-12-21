@@ -7,17 +7,14 @@ import Foundation
 /// Vision 的泛化轮廓准确（真机反馈"不能准确描边"）。
 enum ObjectSegmenter {
 
-    /// 灰度图（y=0 顶部）→ 最大目标轮廓（归一化左上原点）；无有效目标返回 nil
-    static func outline(fromGray grid: [Float], width: Int, height: Int) -> [CGPoint]? {
-        guard width > 2, height > 2, grid.count == width * height else { return nil }
-        let total = width * height
-
-        // 1. Otsu 阈值
+    /// Otsu 全局阈值（类间方差最大）；供分割与孔检测共用
+    static func otsuThreshold(_ grid: [Float]) -> Int {
         var hist = [Int](repeating: 0, count: 256)
         for v in grid {
             let idx = min(max(Int(v), 0), 255)
             hist[idx] += 1
         }
+        let total = grid.count
         var sum = 0
         for (i, c) in hist.enumerated() { sum += i * c }
         var sumB = 0
@@ -38,18 +35,21 @@ enum ObjectSegmenter {
                 threshold = t
             }
         }
+        return threshold
+    }
 
-        // 2. 二值化（暗类 = true；≤ 阈值——矩形值恰等于阈值时必须归入暗类）
-        var dark = [Bool](repeating: false, count: total)
-        for (i, v) in grid.enumerated() { dark[i] = v <= Float(threshold) }
+    /// 二值化：暗类 = true（≤ 阈值）
+    static func binarize(_ grid: [Float], threshold: Int) -> [Bool] {
+        grid.map { $0 <= Float(threshold) }
+    }
 
-        // 3. 与边缘连通的类视为背景（零件在画面内，背景触边）
-        let darkTouchesBorder = touchesBorder(dark, width: width, height: height)
-        let objectClass = darkTouchesBorder ? dark.map { !$0 } : dark
+    /// 灰度图（y=0 顶部）→ 最大目标轮廓（归一化左上原点）；无有效目标返回 nil
+    static func outline(fromGray grid: [Float], width: Int, height: Int) -> [CGPoint]? {
+        guard width > 2, height > 2, grid.count == width * height else { return nil }
+        let total = width * height
 
-        // 4. 最大连通域
-        guard let component = largestComponent(objectClass, width: width, height: height),
-              !component.isEmpty else { return nil }
+        // 1. 目标掩码 + 最大连通域（Otsu 二值化 → 触边类=背景 → 最大连通域）
+        guard let (objectClass, component) = objectMask(fromGray: grid, width: width, height: height) else { return nil }
 
         // 5. 轮廓追踪：Moore 8 邻域顺时针绕边界一周（准确沿零件边缘走一圈）
         //    失败退回边界点质心角排序
@@ -109,6 +109,19 @@ enum ObjectSegmenter {
             if current == start, boundary.count > 2 { break }
         }
         return boundary
+    }
+
+    /// 目标掩码 + 最大连通域（供描边与孔检测共用）。
+    /// Otsu 二值化 → 与边缘连通的类视为背景 → 另一类最大连通域。
+    static func objectMask(fromGray grid: [Float], width: Int, height: Int) -> (mask: [Bool], component: Set<Int>)? {
+        guard width > 2, height > 2, grid.count == width * height else { return nil }
+        let threshold = otsuThreshold(grid)
+        let dark = binarize(grid, threshold: threshold)
+        let darkTouchesBorder = touchesBorder(dark, width: width, height: height)
+        let objectClass = darkTouchesBorder ? dark.map { !$0 } : dark
+        guard let component = largestComponent(objectClass, width: width, height: height),
+              !component.isEmpty else { return nil }
+        return (objectClass, component)
     }
 
     /// 该类是否接触画布边缘（BFS）

@@ -22,6 +22,8 @@ struct TemplateEditView: View {
     @State private var dragStart: CGPoint?
     @State private var dragCurrent: CGPoint?
     @State private var image: UIImage?
+    /// 孔特征（画布归一化坐标；模板随样张保存，可重新识别）
+    @State private var holes: [HoleDetector.DetectedHole] = []
 
     var body: some View {
         VStack(spacing: 12) {
@@ -44,6 +46,14 @@ struct TemplateEditView: View {
                                         x: box.rect.midX * fitted.width,
                                         y: box.rect.midY * fitted.height
                                     )
+                            }
+                            // 孔特征标注（画布坐标 → 原图坐标）
+                            ForEach(Array(holes.enumerated()), id: \.offset) { _, hole in
+                                let p = unmap(hole.center)
+                                Circle()
+                                    .strokeBorder(AppTheme.review, lineWidth: 2.5)
+                                    .frame(width: 16, height: 16)
+                                    .position(x: p.x * fitted.width, y: p.y * fitted.height)
                             }
                             if let start = dragStart, let current = dragCurrent {
                                 let r = rect(from: start, to: current, in: fitted.size)
@@ -110,6 +120,20 @@ struct TemplateEditView: View {
                 .padding(.horizontal)
             }
 
+            // 孔特征
+            HStack(spacing: 12) {
+                Text("template.edit.holesCount \(holes.count)")
+                    .font(.subheadline.bold())
+                    .foregroundStyle(AppTheme.primaryDark)
+                Button("template.edit.redetectHoles") {
+                    redetectHoles()
+                }
+                .font(.caption.bold())
+                .buttonStyle(.plain)
+                .foregroundStyle(AppTheme.primary)
+            }
+            .padding(.horizontal)
+
             // 阈值设置
             HStack {
                 Text("template.edit.threshold")
@@ -156,7 +180,30 @@ struct TemplateEditView: View {
             image = UIImage(contentsOfFile: ReferenceSampleStore.shared.url(forRelativePath: sample.imageRelativePath).path)
             regions = ReferenceMatchService.decodeRegions(sample.regionsJSON).map { RegionBox(rect: $0) }
             thresholdScore = Double(sample.thresholdScore)
+            holes = ReferenceMatchService.decodeHoles(sample.holesJSON)
         }
+    }
+
+    // MARK: - 孔特征重识别
+
+    /// 孔坐标（画布归一化 → 原图归一化，供照片叠加显示）
+    private func unmap(_ p: CGPoint) -> CGPoint {
+        guard let image, let cg = image.cgImage else { return p }
+        let geometry = ImageUtils.letterbox(
+            imageWidth: cg.width, imageHeight: cg.height, targetWidth: 640, targetHeight: 640
+        )
+        return CGPoint(
+            x: max(min((p.x * 640 - geometry.dx) / geometry.scale / CGFloat(cg.width), 1), 0),
+            y: max(min((p.y * 640 - geometry.dy) / geometry.scale / CGFloat(cg.height), 1), 0)
+        )
+    }
+
+    private func redetectHoles() {
+        guard let image,
+              let cg = image.cgImage,
+              let buffer = ImageUtils.pixelBuffer(from: cg, width: 640, height: 640),
+              let grid = ImageDiffEngine.luminanceGrid(from: buffer, size: 128) else { return }
+        holes = HoleDetector.detect(fromGray: grid, width: 128, height: 128)
     }
 
     // MARK: - 坐标
@@ -217,6 +264,7 @@ struct TemplateEditView: View {
     private func save() {
         sample.regionsJSON = ReferenceMatchService.encodeRegions(regions.map(\.rect))
         sample.thresholdScore = Int(thresholdScore)
+        sample.holesJSON = ReferenceMatchService.encodeHoles(holes)
         try? modelContext.save()
         dismiss()
     }

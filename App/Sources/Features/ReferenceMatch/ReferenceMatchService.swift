@@ -75,7 +75,8 @@ struct ReferenceMatchService: Sendable {
         detectionPoints: [CGPoint],
         referencePoints: [CGPoint],
         regions: [CGRect] = [],
-        thresholdScore: Int = 400
+        thresholdScore: Int = 400,
+        templateHoles: [HoleDetector.DetectedHole] = []
     ) -> ReferenceMatchOutcome {
         let contourSimilarity = HuMoments(points: detectionPoints).similarity(to: HuMoments(points: referencePoints))
         let diff = ImageDiffEngine.compare(
@@ -89,15 +90,47 @@ struct ReferenceMatchService: Sendable {
         // 局部缺件/多件/遮挡只在个别块内显著，均值会被整体稀释（参考设备
         // "被盖住了就七八百判 NG" 的语义——局部强差异必须直接拉高分数）
         let score = max(meanScore, diff.peakScore)
+
+        // 孔特征主动识别 + 模板比对（协议：开孔未开/多开孔/堵塞）
+        let holeComparison = Self.holeComparison(for: detectionImage, templateHoles: templateHoles)
+
+        var verdict = Self.verdict(score: score, thresholdScore: thresholdScore)
+        if holeComparison.hasIssues {
+            // 孔缺陷独立于分数强制降级：缺孔/多孔/堵孔 → NG，仅偏移 → 至少复核
+            let hasSevere = holeComparison.issues.contains { issue in
+                switch issue {
+                case .missing, .extra, .blocked: return true
+                case .offset: return false
+                }
+            }
+            verdict = hasSevere ? .ng : (verdict == .ng ? .ng : .review)
+        }
+
         return ReferenceMatchOutcome(
             score: score,
             similarity: combined,
             contourSimilarity: contourSimilarity,
             imageSimilarity: diff.similarity,
             thresholdScore: thresholdScore,
-            verdict: Self.verdict(score: score, thresholdScore: thresholdScore),
-            diffRegions: diff.regions
+            verdict: verdict,
+            diffRegions: diff.regions,
+            holeComparison: holeComparison
         )
+    }
+
+    /// 孔特征比对（模板孔来自样张；检测孔实时识别）
+    static func holeComparison(
+        for detectionImage: UIImage,
+        templateHoles: [HoleDetector.DetectedHole]
+    ) -> HoleDetector.HoleComparison {
+        guard !templateHoles.isEmpty,
+              let cg = detectionImage.cgImage,
+              let buffer = ImageUtils.pixelBuffer(from: cg, width: 640, height: 640),
+              let grid = ImageDiffEngine.luminanceGrid(from: buffer, size: 128) else {
+            return HoleDetector.HoleComparison(templateCount: templateHoles.count, detectionCount: 0, issues: [])
+        }
+        let detected = HoleDetector.detect(fromGray: grid, width: 128, height: 128)
+        return HoleDetector.compare(template: templateHoles, detection: detected)
     }
 
     /// 差异分判定（明确规则：≥阈值 NG，≥0.6×阈值 复核，否则 OK）
@@ -108,7 +141,7 @@ struct ReferenceMatchService: Sendable {
         return .ok
     }
 
-    // MARK: - 模板区域编解码
+    // MARK: - 模板区域/孔特征编解码
 
     static func encodeRegions(_ regions: [CGRect]) -> String {
         let array = regions.map { [$0.minX, $0.minY, $0.width, $0.height] }
@@ -124,6 +157,26 @@ struct ReferenceMatchService: Sendable {
         return array.compactMap { values in
             guard values.count == 4 else { return nil }
             return CGRect(x: values[0], y: values[1], width: values[2], height: values[3])
+        }
+    }
+
+    static func encodeHoles(_ holes: [HoleDetector.DetectedHole]) -> String {
+        let array = holes.map { [$0.center.x, $0.center.y, $0.relativeArea] }
+        let data = try! JSONSerialization.data(withJSONObject: array)
+        return String(data: data, encoding: .utf8)!
+    }
+
+    static func decodeHoles(_ json: String) -> [HoleDetector.DetectedHole] {
+        guard let data = json.data(using: .utf8),
+              let array = try? JSONSerialization.jsonObject(with: data) as? [[Double]] else {
+            return []
+        }
+        return array.compactMap { values in
+            guard values.count == 3 else { return nil }
+            return HoleDetector.DetectedHole(
+                center: CGPoint(x: values[0], y: values[1]),
+                relativeArea: values[2]
+            )
         }
     }
 }
@@ -143,6 +196,8 @@ struct ReferenceMatchOutcome {
     var verdict: ReferenceMatchVerdict
     /// 显著差异区域（检测件图像归一化坐标，结果页画红框标注位置）
     var diffRegions: [CGRect]
+    /// 孔特征比对报告（缺孔/多孔/堵孔/偏移）
+    var holeComparison: HoleDetector.HoleComparison
 }
 
 /// 图像差异比对引擎（纯数组运算，可测）：
@@ -436,6 +491,8 @@ final class ReferenceSampleEntity {
     var regionsJSON: String = "[]"
     /// 比对差异分阈值（0-1000，默认 400；分数 = (1-综合相似度)×1000，≥阈值判 NG）
     var thresholdScore: Int = 400
+    /// 模板孔特征 JSON（[[x,y,relativeArea]...] 归一化；录样张时自动识别，可重新识别）
+    var holesJSON: String = "[]"
     var createdAt: Date
 
     init(
@@ -445,6 +502,7 @@ final class ReferenceSampleEntity {
         contourPointsJSON: String,
         regionsJSON: String = "[]",
         thresholdScore: Int = 400,
+        holesJSON: String = "[]",
         createdAt: Date = Date()
     ) {
         self.sampleID = sampleID
@@ -453,6 +511,7 @@ final class ReferenceSampleEntity {
         self.contourPointsJSON = contourPointsJSON
         self.regionsJSON = regionsJSON
         self.thresholdScore = thresholdScore
+        self.holesJSON = holesJSON
         self.createdAt = createdAt
     }
 }

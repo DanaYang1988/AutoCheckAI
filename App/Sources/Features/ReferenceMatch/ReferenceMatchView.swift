@@ -277,8 +277,15 @@ struct ReferenceMatchView: View {
             }
             // 同步轮廓提取（Vision perform 为同步 API，避免跨 async 边界的 Sendable 问题）
             let points = try ReferenceMatchService.extractContourPoints(from: pixelBuffer)
+            // 孔特征主动识别（零件区域内被包围的背景连通域 = 孔）
+            let holes: [HoleDetector.DetectedHole]
+            if let grid = ImageDiffEngine.luminanceGrid(from: pixelBuffer, size: 128) {
+                holes = HoleDetector.detect(fromGray: grid, width: 128, height: 128)
+            } else {
+                holes = []
+            }
             if mode == .recordSample {
-                recordSample(partID: selectedPartID, imageData: data, points: points)
+                recordSample(partID: selectedPartID, imageData: data, points: points, holes: holes)
             } else {
                 runDetection(partID: selectedPartID, imageData: data, points: points)
             }
@@ -287,7 +294,7 @@ struct ReferenceMatchView: View {
         }
     }
 
-    private func recordSample(partID: String, imageData: Data, points: [CGPoint]) {
+    private func recordSample(partID: String, imageData: Data, points: [CGPoint], holes: [HoleDetector.DetectedHole]) {
         do {
             let path = try ReferenceSampleStore.shared.saveImage(imageData)
             // 同零件已有样张则替换（样张唯一，重新录入即覆盖）
@@ -299,7 +306,8 @@ struct ReferenceMatchView: View {
                 sampleID: "REF-\(partID)",
                 partIDRaw: partID,
                 imageRelativePath: path,
-                contourPointsJSON: ReferenceMatchService.encodePoints(points)
+                contourPointsJSON: ReferenceMatchService.encodePoints(points),
+                holesJSON: ReferenceMatchService.encodeHoles(holes)
             )
             modelContext.insert(entity)
             try modelContext.save()
@@ -308,12 +316,14 @@ struct ReferenceMatchView: View {
             matchResult = MatchOutcome(
                 outcome: ReferenceMatchOutcome(
                     score: 0, similarity: 1.0, contourSimilarity: 1.0, imageSimilarity: 1.0,
-                    thresholdScore: 400, verdict: .ok, diffRegions: []
+                    thresholdScore: 400, verdict: .ok, diffRegions: [],
+                    holeComparison: HoleDetector.HoleComparison(templateCount: holes.count, detectionCount: holes.count, issues: [])
                 ),
                 detectionPoints: points,
                 referencePoints: points,
                 sampleImage: image,
-                detectionImage: image
+                detectionImage: image,
+                templateHoles: holes
             )
         } catch {
             errorMessageKey = "error.saveFailed"
@@ -346,20 +356,23 @@ struct ReferenceMatchView: View {
             errorMessageKey = "error.imageProcessing"
             return
         }
+        let templateHoles = ReferenceMatchService.decodeHoles(sample.holesJSON)
         let outcome = ReferenceMatchService.match(
             detectionImage: detectionImage,
             sampleImage: sampleImage,
             detectionPoints: points,
             referencePoints: referencePoints,
             regions: ReferenceMatchService.decodeRegions(sample.regionsJSON),
-            thresholdScore: sample.thresholdScore
+            thresholdScore: sample.thresholdScore,
+            templateHoles: templateHoles
         )
         matchResult = MatchOutcome(
             outcome: outcome,
             detectionPoints: points,
             referencePoints: referencePoints,
             sampleImage: sampleImage,
-            detectionImage: detectionImage
+            detectionImage: detectionImage,
+            templateHoles: templateHoles
         )
     }
 
@@ -371,6 +384,7 @@ struct ReferenceMatchView: View {
         var referencePoints: [CGPoint]
         var sampleImage: UIImage?
         var detectionImage: UIImage?
+        var templateHoles: [HoleDetector.DetectedHole]
     }
 
     @ViewBuilder
@@ -389,20 +403,22 @@ struct ReferenceMatchView: View {
                     .statusBadge(verdictColor(result.outcome.verdict))
             }
 
-            // 双图对照：标准样张 | 检测件（描边叠加 + 红框=差异标注位置）
+            // 双图对照：标准样张 | 检测件（描边叠加 + 孔标注 + 红框=差异标注位置）
             HStack(spacing: 12) {
                 if let sampleImage = result.sampleImage {
                     comparisonImage(
                         sampleImage, label: "reference.match.sampleImage",
                         borderColor: AppTheme.ok, regions: [],
-                        outline: result.referencePoints, outlineColor: AppTheme.ok
+                        outline: result.referencePoints, outlineColor: AppTheme.ok,
+                        holeMarkers: holeMarkers(for: sampleImage, templateHoles: result.templateHoles, issues: [])
                     )
                 }
                 if let detectionImage = result.detectionImage {
                     comparisonImage(
                         detectionImage, label: "reference.match.detectionImage",
                         borderColor: AppTheme.review, regions: result.outcome.diffRegions,
-                        outline: result.detectionPoints, outlineColor: AppTheme.review
+                        outline: result.detectionPoints, outlineColor: AppTheme.review,
+                        holeMarkers: holeMarkers(for: detectionImage, templateHoles: result.templateHoles, issues: result.outcome.holeComparison.issues)
                     )
                 }
             }
@@ -426,6 +442,11 @@ struct ReferenceMatchView: View {
                     .foregroundStyle(AppTheme.ng)
             }
 
+            // 孔特征比对（协议：开孔未开/多开孔/堵塞/偏移）
+            if result.outcome.holeComparison.templateCount > 0 {
+                holeSummary(result.outcome.holeComparison)
+            }
+
             // 轮廓叠加图（绿=样张轮廓，黄=现场轮廓）
             Canvas { context, size in
                 drawContour(result.referencePoints, in: context, size: size, color: AppTheme.ok)
@@ -444,15 +465,16 @@ struct ReferenceMatchView: View {
         }
     }
 
-    /// 对照图卡片：图像以自身宽高比适配；轮廓描边（追踪轮廓）叠加在照片上，
-    /// 差异区域按归一化坐标精确映射红框
+    /// 对照图卡片：图像以自身宽高比适配；轮廓描边（追踪轮廓）+ 孔标注（圆）
+    /// 叠加在照片上，差异区域按归一化坐标精确映射红框
     private func comparisonImage(
         _ image: UIImage,
         label: LocalizedStringKey,
         borderColor: Color,
         regions: [CGRect],
         outline: [CGPoint],
-        outlineColor: Color
+        outlineColor: Color,
+        holeMarkers: [(center: CGPoint, color: Color)]
     ) -> some View {
         VStack(spacing: 4) {
             ZStack {
@@ -478,6 +500,16 @@ struct ReferenceMatchView: View {
                         }
                         .stroke(outlineColor, lineWidth: 2)
                     }
+                    // 孔特征标注（绿=模板孔位置；红=缺陷；橙=偏移）
+                    ForEach(Array(holeMarkers.enumerated()), id: \.offset) { _, marker in
+                        Circle()
+                            .strokeBorder(marker.color, lineWidth: 2.5)
+                            .frame(width: 14, height: 14)
+                            .position(
+                                x: marker.center.x * geo.size.width,
+                                y: marker.center.y * geo.size.height
+                            )
+                    }
                     ForEach(Array(regions.enumerated()), id: \.offset) { _, region in
                         RoundedRectangle(cornerRadius: 2)
                             .strokeBorder(AppTheme.ng, lineWidth: 2.5)
@@ -502,6 +534,81 @@ struct ReferenceMatchView: View {
                 .font(.caption2)
                 .foregroundStyle(.secondary)
         }
+    }
+
+    /// 孔标注（模板孔画布坐标 → 原图坐标；缺陷按类型着色）
+    private func holeMarkers(
+        for image: UIImage,
+        templateHoles: [HoleDetector.DetectedHole],
+        issues: [HoleDetector.HoleIssue]
+    ) -> [(center: CGPoint, color: Color)] {
+        guard let cg = image.cgImage else { return [] }
+        let geometry = ImageUtils.letterbox(
+            imageWidth: cg.width, imageHeight: cg.height, targetWidth: 640, targetHeight: 640
+        )
+        func unmap(_ p: CGPoint) -> CGPoint {
+            CGPoint(
+                x: max(min((p.x * 640 - geometry.dx) / geometry.scale / CGFloat(cg.width), 1), 0),
+                y: max(min((p.y * 640 - geometry.dy) / geometry.scale / CGFloat(cg.height), 1), 0)
+            )
+        }
+        var markers: [(CGPoint, Color)] = templateHoles.map { (unmap($0.center), AppTheme.ok) }
+        for issue in issues {
+            switch issue {
+            case .missing(let hole), .extra(let hole):
+                markers.append((unmap(hole.center), AppTheme.ng))
+            case .blocked(let template, _):
+                markers.append((unmap(template.center), AppTheme.ng))
+            case .offset(let template, _, _):
+                markers.append((unmap(template.center), AppTheme.review))
+            }
+        }
+        return markers
+    }
+
+    /// 孔特征比对摘要行
+    @ViewBuilder
+    private func holeSummary(_ comparison: HoleDetector.HoleComparison) -> some View {
+        VStack(spacing: 4) {
+            HStack(spacing: 12) {
+                Text("reference.match.holesCount \(comparison.templateCount) \(comparison.detectionCount)")
+                    .font(.caption.bold())
+                    .foregroundStyle(AppTheme.primaryDark)
+                let counts = holeIssueCounts(comparison)
+                if counts.missing > 0 {
+                    Text("reference.match.holeMissing \(counts.missing)")
+                }
+                if counts.extra > 0 {
+                    Text("reference.match.holeExtra \(counts.extra)")
+                }
+                if counts.blocked > 0 {
+                    Text("reference.match.holeBlocked \(counts.blocked)")
+                }
+                if counts.offset > 0 {
+                    Text("reference.match.holeOffset \(counts.offset)")
+                }
+            }
+            .font(.caption.bold())
+            .foregroundStyle(AppTheme.ng)
+            if comparison.issues.isEmpty {
+                Label("reference.match.holesOk", systemImage: "checkmark.circle")
+                    .font(.caption)
+                    .foregroundStyle(AppTheme.ok)
+            }
+        }
+    }
+
+    private func holeIssueCounts(_ comparison: HoleDetector.HoleComparison) -> (missing: Int, extra: Int, blocked: Int, offset: Int) {
+        var missing = 0, extra = 0, blocked = 0, offset = 0
+        for issue in comparison.issues {
+            switch issue {
+            case .missing: missing += 1
+            case .extra: extra += 1
+            case .blocked: blocked += 1
+            case .offset: offset += 1
+            }
+        }
+        return (missing, extra, blocked, offset)
     }
 
     private func drawContour(_ points: [CGPoint], in context: GraphicsContext, size: CGSize, color: Color) {

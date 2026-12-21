@@ -1,0 +1,134 @@
+import XCTest
+@testable import AutoCheckAI
+
+/// 孔特征识别与比对测试（协议：开孔未开/多开孔/堵塞）。
+/// 合成网格：暗色零件 + 亮色背景，孔 = 零件内部的亮色连通域。
+final class HoleDetectorTests: XCTestCase {
+
+    private let size = 128
+
+    /// 基础场景：零件矩形 + 可选孔列表（孔为亮色）
+    private func makeGrid(holes: [(x: Int, y: Int, w: Int, h: Int)] = [], notch: Bool = false, speck: (Int, Int)? = nil) -> [Float] {
+        var g = [Float](repeating: 220, count: size * size)  // 背景亮
+        for y in 20..<108 {                                    // 零件暗
+            for x in 20..<108 {
+                g[y * size + x] = 40
+            }
+        }
+        for h in holes {                                        // 孔 = 零件内亮色
+            for y in h.y..<(h.y + h.h) {
+                for x in h.x..<(h.x + h.w) {
+                    g[y * size + x] = 220
+                }
+            }
+        }
+        if notch {                                              // 缺口：亮色从孔连到边缘
+            for y in 40..<56 {
+                for x in 56..<128 {
+                    g[y * size + x] = 220
+                }
+            }
+        }
+        if let s = speck {                                      // 小噪点（亮色 2×2）
+            g[s.1 * size + s.0] = 220
+            g[s.1 * size + s.0 + 1] = 220
+            g[(s.1 + 1) * size + s.0] = 220
+            g[(s.1 + 1) * size + s.0 + 1] = 220
+        }
+        return g
+    }
+
+    private func hole(_ x: Double, _ y: Double, _ area: Double) -> HoleDetector.DetectedHole {
+        HoleDetector.DetectedHole(center: CGPoint(x: x, y: y), relativeArea: area)
+    }
+
+    func testDetectsTwoHoles() {
+        let g = makeGrid(holes: [(40, 40, 16, 16), (70, 50, 12, 12)])
+        let holes = HoleDetector.detect(fromGray: g, width: size, height: size)
+        XCTAssertEqual(holes.count, 2)
+        XCTAssertEqual(holes[0].center.x, 48.0 / 127, accuracy: 2.0 / 127)
+        XCTAssertEqual(holes[0].center.y, 48.0 / 127, accuracy: 2.0 / 127)
+        XCTAssertEqual(holes[1].center.x, 76.0 / 127, accuracy: 2.0 / 127)
+        XCTAssertEqual(holes[1].center.y, 56.0 / 127, accuracy: 2.0 / 127)
+    }
+
+    func testNotchTouchingBorderIsNotHole() {
+        // 缺口把孔连到画布边缘 → 该分量触边，不算孔
+        let g = makeGrid(holes: [(40, 40, 16, 16)], notch: true)
+        let holes = HoleDetector.detect(fromGray: g, width: size, height: size)
+        XCTAssertTrue(holes.isEmpty, "与边缘连通的开口不是孔（开孔未开判定的反面）")
+    }
+
+    func testSolidPartHasNoHoles() {
+        let g = makeGrid()
+        XCTAssertTrue(HoleDetector.detect(fromGray: g, width: size, height: size).isEmpty)
+    }
+
+    func testSpeckIsFiltered() {
+        // 2×2 亮噪点（面积 4 < 8）应被过滤
+        let g = makeGrid(speck: (60, 60))
+        XCTAssertTrue(HoleDetector.detect(fromGray: g, width: size, height: size).isEmpty)
+    }
+
+    // MARK: - 模板比对
+
+    func testIdenticalHolesNoIssues() {
+        let template = [hole(0.4, 0.4, 0.02), hole(0.6, 0.5, 0.015)]
+        let comparison = HoleDetector.compare(template: template, detection: template)
+        XCTAssertFalse(comparison.hasIssues)
+        XCTAssertEqual(comparison.templateCount, 2)
+        XCTAssertEqual(comparison.detectionCount, 2)
+    }
+
+    func testMissingHoleDetected() {
+        let template = [hole(0.4, 0.4, 0.02), hole(0.6, 0.5, 0.015)]
+        let detection = [hole(0.4, 0.4, 0.02)]
+        let comparison = HoleDetector.compare(template: template, detection: detection)
+        XCTAssertEqual(comparison.issues.count, 1)
+        if case .missing = comparison.issues[0] {} else {
+            XCTFail("应为缺孔")
+        }
+    }
+
+    func testExtraHoleDetected() {
+        let template = [hole(0.4, 0.4, 0.02)]
+        let detection = [hole(0.4, 0.4, 0.02), hole(0.7, 0.6, 0.01)]
+        let comparison = HoleDetector.compare(template: template, detection: detection)
+        XCTAssertEqual(comparison.issues.count, 1)
+        if case .extra = comparison.issues[0] {} else {
+            XCTFail("应为多孔")
+        }
+    }
+
+    func testBlockedHoleDetected() {
+        // 检测孔面积 < 模板 50% → 堵孔
+        let template = [hole(0.4, 0.4, 0.03)]
+        let detection = [hole(0.4, 0.4, 0.01)]
+        let comparison = HoleDetector.compare(template: template, detection: detection)
+        XCTAssertEqual(comparison.issues.count, 1)
+        if case .blocked = comparison.issues[0] {} else {
+            XCTFail("应为堵孔")
+        }
+    }
+
+    func testOffsetHoleDetected() {
+        // 位置偏移 0.08（> 0.06 容差，< 0.12 匹配容差）→ 孔偏
+        let template = [hole(0.4, 0.4, 0.02)]
+        let detection = [hole(0.4, 0.48, 0.02)]
+        let comparison = HoleDetector.compare(template: template, detection: detection)
+        XCTAssertEqual(comparison.issues.count, 1)
+        if case .offset = comparison.issues[0] {} else {
+            XCTFail("应为孔偏")
+        }
+    }
+
+    func testHoleEncodeDecodeRoundTrip() {
+        let holes = [hole(0.123, 0.456, 0.02), hole(0.789, 0.321, 0.015)]
+        let json = ReferenceMatchService.encodeHoles(holes)
+        let decoded = ReferenceMatchService.decodeHoles(json)
+        XCTAssertEqual(decoded.count, 2)
+        XCTAssertEqual(decoded[0].center.x, 0.123, accuracy: 1e-9)
+        XCTAssertEqual(decoded[1].relativeArea, 0.015, accuracy: 1e-9)
+        XCTAssertTrue(ReferenceMatchService.decodeHoles("[]").isEmpty)
+    }
+}
