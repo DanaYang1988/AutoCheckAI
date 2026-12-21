@@ -31,7 +31,11 @@ struct PartsLibraryView: View {
 
             Section("parts.title") {
                 ForEach(parts) { part in
-                    PartLibraryRow(part: part, standard: standardCounts[part.partIDRaw])
+                    NavigationLink {
+                        PartDetailView(part: part)
+                    } label: {
+                        PartLibraryRow(part: part, standard: standardCounts[part.partIDRaw])
+                    }
                 }
             }
         }

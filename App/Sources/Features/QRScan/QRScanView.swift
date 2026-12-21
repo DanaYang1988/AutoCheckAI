@@ -117,7 +117,7 @@ struct QRScanView: View {
                 .textFieldStyle(.roundedBorder)
                 .frame(maxWidth: 320)
             Button("qr.simulateScan") {
-                handleScan(manualInput, "manual")
+                handleScan(manualInput, typeName: "manual")
             }
             .buttonStyle(PrimaryActionButtonStyle())
             .frame(maxWidth: 320)
