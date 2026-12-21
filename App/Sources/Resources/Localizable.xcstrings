@@ -3808,6 +3808,22 @@
           }
         }
       }
+    },
+    "reference.match.selectPartHint": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Select a part above first to enable recording."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请先在上方选择零件，才能录入样张。"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

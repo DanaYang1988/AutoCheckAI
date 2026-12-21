@@ -66,7 +66,8 @@ struct CaptureFlowView: View {
             captureTrigger: $captureTrigger,
             focusPoint: $focusPoint,
             zoomFactor: $zoomFactor,
-            onCapture: handleCapture
+            onCapture: handleCapture,
+            onError: { flow.errorMessageKey = "error.imageProcessing" }
         )
         .overlay {
             if let focusPoint {

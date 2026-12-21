@@ -14,16 +14,20 @@ struct CameraView: UIViewControllerRepresentable {
     @Binding var zoomFactor: CGFloat
     /// 拍摄完成回调（JPEG Data，方向归一化由调用方处理）
     let onCapture: (Data) -> Void
+    /// 拍摄失败回调（此前静默忽略导致"点快门没反应"——现在明确提示）
+    var onError: (() -> Void)? = nil
 
     func makeUIViewController(context: Context) -> CameraViewController {
         let controller = CameraViewController()
         controller.onCapture = onCapture
+        controller.onError = onError
         controller.apply(captureTrigger: captureTrigger, focusPoint: nil, zoom: zoomFactor)
         return controller
     }
 
     func updateUIViewController(_ uiViewController: CameraViewController, context: Context) {
         uiViewController.onCapture = onCapture
+        uiViewController.onError = onError
         uiViewController.apply(captureTrigger: captureTrigger, focusPoint: focusPoint, zoom: zoomFactor)
         // 对焦点只消费一次
         if focusPoint != nil {
@@ -43,6 +47,7 @@ final class CameraViewController: UIViewController {
     private var permissionDeniedOverlay: UILabel?
 
     var onCapture: ((Data) -> Void)?
+    var onError: (() -> Void)?
 
     override func viewDidLoad() {
         super.viewDidLoad()
@@ -132,7 +137,9 @@ final class CameraViewController: UIViewController {
                 let data = try await service.capturePhoto()
                 onCapture?(data)
             } catch {
-                // 拍摄失败：静默忽略（用户可再按快门）；错误详情可在真机测试阶段增强
+                // 拍摄失败：明确反馈（真机曾出现"点快门没反应"的静默失败）
+                print("[AutoCheckAI] 拍摄失败：\(error)")
+                onError?()
             }
         }
     }

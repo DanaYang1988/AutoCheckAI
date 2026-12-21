@@ -62,7 +62,8 @@ struct ReferenceMatchView: View {
                     captureTrigger: $captureTrigger,
                     focusPoint: $focusPoint,
                     zoomFactor: $zoomFactor,
-                    onCapture: handleCapture
+                    onCapture: handleCapture,
+                    onError: { errorMessageKey = "error.imageProcessing" }
                 )
             }
             #endif
@@ -82,6 +83,13 @@ struct ReferenceMatchView: View {
                 Text("reference.match.noSample")
                     .font(.caption.bold())
                     .foregroundStyle(AppTheme.demo)
+            }
+
+            // 未选零件时的明确指引（配合按钮禁用态，避免"点不动"的困惑）
+            if selectedPartID == nil {
+                Text("reference.match.selectPartHint")
+                    .font(.caption)
+                    .foregroundStyle(AppTheme.ng)
             }
 
             // 快门
@@ -123,6 +131,12 @@ struct ReferenceMatchView: View {
         .themeBackground()
         .navigationTitle("reference.match.title")
         .navigationBarTitleDisplayMode(.inline)
+        .onAppear {
+            // 默认选中第一个零件——避免"录入样张"按钮因未选零件被禁用（真机反馈点不动）
+            if selectedPartID == nil, let first = parts.first {
+                selectedPartID = first.partIDRaw
+            }
+        }
         .alert("error.title", isPresented: Binding(
             get: { errorMessageKey != nil },
             set: { if !$0 { errorMessageKey = nil } }
