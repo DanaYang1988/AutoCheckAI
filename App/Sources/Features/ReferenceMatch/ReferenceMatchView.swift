@@ -405,13 +405,15 @@ struct ReferenceMatchView: View {
                     .statusBadge(verdictColor(result.outcome.verdict))
             }
 
-            // 双图对照：标准样张 | 检测件（描边叠加 + 孔标注 + 红框=差异标注位置）
+            // 双图对照：标准样张 | 检测件（描边叠加 + 孔标注 + 红框=差异标注位置）。
+            // ⚠️ 描边/孔为 640 画布归一化坐标，叠加到照片前必须 letterbox 反变换
+            // （此前直接绘制——非方形照片上描边偏移/压缩，"位置不对"根因之一）
             HStack(spacing: 12) {
                 if let sampleImage = result.sampleImage {
                     comparisonImage(
                         sampleImage, label: "reference.match.sampleImage",
                         borderColor: AppTheme.ok, regions: [],
-                        outline: result.referencePoints, outlineColor: AppTheme.ok,
+                        outline: unmapPoints(result.referencePoints, image: sampleImage), outlineColor: AppTheme.ok,
                         holeMarkers: holeMarkers(for: sampleImage, templateHoles: result.templateHoles, issues: [])
                     )
                 }
@@ -419,7 +421,7 @@ struct ReferenceMatchView: View {
                     comparisonImage(
                         detectionImage, label: "reference.match.detectionImage",
                         borderColor: AppTheme.review, regions: result.outcome.diffRegions,
-                        outline: result.detectionPoints, outlineColor: AppTheme.review,
+                        outline: unmapPoints(result.detectionPoints, image: detectionImage), outlineColor: AppTheme.review,
                         holeMarkers: holeMarkers(for: detectionImage, templateHoles: result.templateHoles, issues: result.outcome.holeComparison.issues)
                     )
                 }
@@ -535,6 +537,20 @@ struct ReferenceMatchView: View {
             Text(label)
                 .font(.caption2)
                 .foregroundStyle(.secondary)
+        }
+    }
+
+    /// 描边点（画布归一化 → 原图归一化，letterbox 反变换）
+    private func unmapPoints(_ points: [CGPoint], image: UIImage) -> [CGPoint] {
+        guard let cg = image.cgImage, !points.isEmpty else { return points }
+        let geometry = ImageUtils.letterbox(
+            imageWidth: cg.width, imageHeight: cg.height, targetWidth: 640, targetHeight: 640
+        )
+        return points.map { p in
+            CGPoint(
+                x: max(min((p.x * 640 - geometry.dx) / geometry.scale / CGFloat(cg.width), 1), 0),
+                y: max(min((p.y * 640 - geometry.dy) / geometry.scale / CGFloat(cg.height), 1), 0)
+            )
         }
     }
 
