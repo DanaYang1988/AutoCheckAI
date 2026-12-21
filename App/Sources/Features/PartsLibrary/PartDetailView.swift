@@ -71,7 +71,9 @@ struct PartDetailView: View {
                             .foregroundStyle(.secondary)
                     }
                 }
-                LabeledContent("parts.detail.category", value: LocalizedStringKey("part.category.\(part.categoryRaw)"))
+                LabeledContent("parts.detail.category") {
+                    Text(LocalizedStringKey("part.category.\(part.categoryRaw)"))
+                }
             }
 
             Section("parts.detail.standard") {
