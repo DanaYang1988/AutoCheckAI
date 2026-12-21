@@ -2,15 +2,22 @@ import SwiftUI
 import SwiftData
 
 /// 模板编辑页（参考设备同款工作流）：
-/// 在样张照片上**拖拽框选检测区域**（建议逐特征框选、别框太大），
-/// 并设置比对差异分阈值（默认 400）。检测时比对限定在框选区域内。
+/// 在样张照片上拖拽框选检测区域（建议逐特征框选、别框太大）+ 一键自动框选
+/// （阈值分割描边的外接框），并设置比对差异分阈值（默认 400）。
+/// 检测时比对限定在框选区域内。
 struct TemplateEditView: View {
     @Environment(\.modelContext) private var modelContext
     @Environment(\.dismiss) private var dismiss
 
     let sample: ReferenceSampleEntity
 
-    @State private var regions: [CGRect] = []
+    /// 区域盒子（Identifiable——删除按 ID 安全移除，避免 enumerated+remove(at:) 崩溃）
+    struct RegionBox: Identifiable {
+        let id = UUID()
+        var rect: CGRect
+    }
+
+    @State private var regions: [RegionBox] = []
     @State private var thresholdScore: Double = 400
     @State private var dragStart: CGPoint?
     @State private var dragCurrent: CGPoint?
@@ -26,16 +33,16 @@ struct TemplateEditView: View {
                         ZStack {
                             Image(uiImage: image)
                                 .resizable()
-                            ForEach(Array(regions.enumerated()), id: \.offset) { _, region in
+                            ForEach(regions) { box in
                                 RoundedRectangle(cornerRadius: 2)
                                     .strokeBorder(AppTheme.ok, lineWidth: 2.5)
                                     .frame(
-                                        width: region.width * fitted.width,
-                                        height: region.height * fitted.height
+                                        width: box.rect.width * fitted.width,
+                                        height: box.rect.height * fitted.height
                                     )
                                     .position(
-                                        x: region.midX * fitted.width,
-                                        y: region.midY * fitted.height
+                                        x: box.rect.midX * fitted.width,
+                                        y: box.rect.midY * fitted.height
                                     )
                             }
                             if let start = dragStart, let current = dragCurrent {
@@ -57,9 +64,9 @@ struct TemplateEditView: View {
                                 }
                                 .onEnded { value in
                                     if let start = dragStart {
-                                        let rect = rect(from: start, to: value.location, in: fitted.size)
-                                        if rect.width > 20, rect.height > 20 {
-                                            regions.append(rect)
+                                        let r = rect(from: start, to: value.location, in: fitted.size)
+                                        if r.width > 20, r.height > 20 {
+                                            regions.append(RegionBox(rect: r))
                                         }
                                     }
                                     dragStart = nil
@@ -82,13 +89,13 @@ struct TemplateEditView: View {
                             .font(.caption)
                             .foregroundStyle(.secondary)
                     }
-                    ForEach(Array(regions.enumerated()), id: \.offset) { index, region in
+                    ForEach(Array(regions.enumerated()), id: \.element.id) { index, box in
                         HStack(spacing: 4) {
                             Text("template.edit.region \(index + 1)")
                                 .font(.caption.bold())
                                 .foregroundStyle(AppTheme.primaryDark)
                             Button {
-                                regions.remove(at: index)
+                                regions.removeAll { $0.id == box.id }
                             } label: {
                                 Image(systemName: "xmark.circle.fill")
                                     .foregroundStyle(AppTheme.ng)
@@ -126,6 +133,10 @@ struct TemplateEditView: View {
 
             // 操作
             HStack(spacing: 12) {
+                Button("template.edit.autoRegion") {
+                    autoSelectRegion()
+                }
+                .buttonStyle(SecondaryActionButtonStyle())
                 Button("template.edit.clear") {
                     regions.removeAll()
                 }
@@ -143,7 +154,7 @@ struct TemplateEditView: View {
         .navigationBarTitleDisplayMode(.inline)
         .onAppear {
             image = UIImage(contentsOfFile: ReferenceSampleStore.shared.url(forRelativePath: sample.imageRelativePath).path)
-            regions = ReferenceMatchService.decodeRegions(sample.regionsJSON)
+            regions = ReferenceMatchService.decodeRegions(sample.regionsJSON).map { RegionBox(rect: $0) }
             thresholdScore = Double(sample.thresholdScore)
         }
     }
@@ -172,10 +183,39 @@ struct TemplateEditView: View {
         )
     }
 
+    // MARK: - 自动框选（阈值分割描边的外接框）
+
+    private func autoSelectRegion() {
+        guard let image,
+              let cg = image.cgImage,
+              let buffer = ImageUtils.pixelBuffer(from: cg, width: 640, height: 640),
+              let grid = ImageDiffEngine.luminanceGrid(from: buffer, size: 128),
+              let outline = ObjectSegmenter.outline(fromGray: grid, width: 128, height: 128),
+              !outline.isEmpty else { return }
+        let xs = outline.map(\.x), ys = outline.map(\.y)
+        guard let minX = xs.min(), let maxX = xs.max(),
+              let minY = ys.min(), let maxY = ys.max() else { return }
+        // 画布（640 letterbox）归一化 → 原图归一化（与 compare() 的正向映射相反）
+        let geometry = ImageUtils.letterbox(
+            imageWidth: cg.width, imageHeight: cg.height, targetWidth: 640, targetHeight: 640
+        )
+        func unmap(_ x: CGFloat, _ y: CGFloat) -> CGPoint {
+            CGPoint(
+                x: max(min((x * 640 - geometry.dx) / geometry.scale / CGFloat(cg.width), 1), 0),
+                y: max(min((y * 640 - geometry.dy) / geometry.scale / CGFloat(cg.height), 1), 0)
+            )
+        }
+        let p0 = unmap(minX, minY)
+        let p1 = unmap(maxX, maxY)
+        let w = max(p1.x - p0.x, 0.05)
+        let h = max(p1.y - p0.y, 0.05)
+        regions = [RegionBox(rect: CGRect(x: p0.x, y: p0.y, width: w, height: h))]
+    }
+
     // MARK: - 保存
 
     private func save() {
-        sample.regionsJSON = ReferenceMatchService.encodeRegions(regions)
+        sample.regionsJSON = ReferenceMatchService.encodeRegions(regions.map(\.rect))
         sample.thresholdScore = Int(thresholdScore)
         try? modelContext.save()
         dismiss()

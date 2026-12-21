@@ -4416,6 +4416,22 @@
           }
         }
       }
+    },
+    "template.edit.autoRegion": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Auto region"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "自动框选"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

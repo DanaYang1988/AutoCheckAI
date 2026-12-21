@@ -8,12 +8,17 @@ import Vision
 /// 适用于相似件区分与外形差异检测（协议第 3 条相似件场景）。
 /// 注意：这是真实算法比对，不是演示脚本——结果页显示相似度数值。
 struct ReferenceMatchService: Sendable {
-    /// 从图像提取轮廓点（同步实现：Vision 的 perform 本身是同步 API，
-    /// 避免 CVPixelBuffer 跨 async 边界的 Sendable 数据竞争诊断）。
-    /// 坐标/子路径处理与 VisionContourService.makeContour 同约定：
-    /// Y 翻转（左下→左上原点）+ 最长子路径（消除乱线）+ 实际点数。
-    /// 轮廓选择策略见 ContourSelector——直接"取最大轮廓"会抓到背景噪点（轮廓乱码）。
+    /// 从图像提取轮廓点（同步实现）。
+    /// 优先阈值分割描边（Otsu + 最大连通域边界——工业件与背景对比明显时
+    /// 远比 Vision 轮廓准确，真机"不能准确描边"的修复）；
+    /// 分割失败退回 Vision 轮廓（选择器 + 最长子路径兜底）。
     static func extractContourPoints(from pixelBuffer: CVPixelBuffer) throws -> [CGPoint] {
+        if let grid = ImageDiffEngine.luminanceGrid(from: pixelBuffer, size: 128),
+           let outline = ObjectSegmenter.outline(fromGray: grid, width: 128, height: 128),
+           outline.count >= 8 {
+            return outline
+        }
+
         let request = VNDetectContoursRequest()
         request.contrastAdjustment = 1.8
         request.detectsDarkOnLight = true
@@ -426,9 +431,11 @@ final class ReferenceSampleEntity {
     /// 轮廓点 JSON（归一化坐标）
     var contourPointsJSON: String
     /// 检测区域 JSON（[[x,y,w,h]...] 归一化；空数组 = 全图比对）
-    var regionsJSON: String
+    /// ⚠️ 属性必须有默认值——SwiftData 轻量迁移加字段依赖默认值，
+    /// 否则旧版 App 升级后磁盘容器迁移失败 → 内存降级（真机"存储不可用"根因）
+    var regionsJSON: String = "[]"
     /// 比对差异分阈值（0-1000，默认 400；分数 = (1-综合相似度)×1000，≥阈值判 NG）
-    var thresholdScore: Int
+    var thresholdScore: Int = 400
     var createdAt: Date
 
     init(
