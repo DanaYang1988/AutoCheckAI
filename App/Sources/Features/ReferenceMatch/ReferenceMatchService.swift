@@ -1,5 +1,6 @@
 import Foundation
 import SwiftData
+import UIKit
 import Vision
 
 /// 轮廓比对检测（零训练真实算法）：
