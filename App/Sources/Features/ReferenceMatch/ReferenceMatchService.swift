@@ -81,11 +81,21 @@ struct ReferenceMatchService: Sendable {
         thresholdOffset: Int = 0
     ) -> ReferenceMatchOutcome {
         let contourSimilarity = HuMoments(points: detectionPoints).similarity(to: HuMoments(points: referencePoints))
-        let diff = ImageDiffEngine.compare(
-            detectionImage: detectionImage, sampleImage: sampleImage,
-            detectionPoints: detectionPoints, referencePoints: referencePoints,
-            regions: regions
-        )
+        // 框选了检测区域 → 优先 NCC 模板区域匹配（真实照片离线评估：
+        // 全局分割在杂乱背景下不稳定，区域图样匹配不受背景干扰）
+        let diff: ImageDiffEngine.DiffResult
+        if !regions.isEmpty,
+           let nccResult = ImageDiffEngine.nccCompare(
+            detectionImage: detectionImage, sampleImage: sampleImage, regions: regions
+           ) {
+            diff = nccResult
+        } else {
+            diff = ImageDiffEngine.compare(
+                detectionImage: detectionImage, sampleImage: sampleImage,
+                detectionPoints: detectionPoints, referencePoints: referencePoints,
+                regions: regions
+            )
+        }
         let combined = 0.4 * contourSimilarity + 0.6 * diff.similarity
         let meanScore = max(0, (1 - combined) * 1000)
         // 差异分取整体均值分与最强差异块分的较大者：
@@ -304,6 +314,122 @@ enum ImageDiffEngine {
             x: minX - w * margin, y: minY - h * margin,
             width: w * (1 + 2 * margin), height: h * (1 + 2 * margin)
         )
+    }
+
+    /// NCC 模板区域匹配路径（框选区域存在时优先）：
+    /// 模板区域图样在检测图中滑动搜索定位 → 对齐窗口差异 → 分数/差异区域。
+    /// 不受背景杂物干扰（真实照片全局分割不稳定，见 tools/video-analysis/eval_pipeline.py）。
+    static func nccCompare(
+        detectionImage: UIImage, sampleImage: UIImage, regions: [CGRect]
+    ) -> DiffResult? {
+        guard !regions.isEmpty,
+              let detCG = detectionImage.cgImage,
+              let sampleCG = sampleImage.cgImage,
+              let detBuffer = ImageUtils.pixelBuffer(from: detCG, width: 640, height: 640),
+              let smpBuffer = ImageUtils.pixelBuffer(from: sampleCG, width: 640, height: 640),
+              let detGrid = luminanceGrid(from: detBuffer),
+              let smpGrid = luminanceGrid(from: smpBuffer) else { return nil }
+
+        // 模板区域 → 样张画布坐标并集包围盒
+        let sampleGeometry = ImageUtils.letterbox(
+            imageWidth: sampleCG.width, imageHeight: sampleCG.height, targetWidth: 640, targetHeight: 640
+        )
+        var minX = 1.0, minY = 1.0, maxX = 0.0, maxY = 0.0
+        for region in regions {
+            let x0 = (Double(region.minX) * Double(sampleCG.width) * Double(sampleGeometry.scale) + Double(sampleGeometry.dx)) / 640.0
+            let y0 = (Double(region.minY) * Double(sampleCG.height) * Double(sampleGeometry.scale) + Double(sampleGeometry.dy)) / 640.0
+            let x1 = (Double(region.maxX) * Double(sampleCG.width) * Double(sampleGeometry.scale) + Double(sampleGeometry.dx)) / 640.0
+            let y1 = (Double(region.maxY) * Double(sampleCG.height) * Double(sampleGeometry.scale) + Double(sampleGeometry.dy)) / 640.0
+            minX = min(minX, x0); minY = min(minY, y0)
+            maxX = max(maxX, x1); maxY = max(maxY, y1)
+        }
+        var gridX0 = max(Int(minX * 128), 0), gridY0 = max(Int(minY * 128), 0)
+        var gridX1 = min(Int(maxX * 128) + 1, 127), gridY1 = min(Int(maxY * 128) + 1, 127)
+        var tw = gridX1 - gridX0 + 1, th = gridY1 - gridY0 + 1
+        guard tw >= 8, th >= 8 else { return nil }
+        // 模板补丁限制 64×64（搜索速度）
+        if tw > 64 { gridX0 += (tw - 64) / 2; tw = 64 }
+        if th > 64 { gridY0 += (th - 64) / 2; th = 64 }
+        var patch = [Float](repeating: 0, count: tw * th)
+        for py in 0..<th {
+            for px in 0..<tw {
+                patch[py * tw + px] = smpGrid[(gridY0 + py) * 128 + gridX0 + px]
+            }
+        }
+
+        // NCC 定位
+        guard let match = TemplateMatcher.locate(
+            template: patch, templateWidth: tw, templateHeight: th,
+            in: detGrid, imageWidth: 128, imageHeight: 128
+        ) else { return nil }
+        let nccScore = match.score
+
+        // 对齐窗口差异（亮度归一化后逐像素）→ 相似度与差异区域
+        var winSum: Float = 0
+        let count = tw * th
+        for py in 0..<th {
+            for px in 0..<tw {
+                winSum += detGrid[(match.y + py) * 128 + match.x + px]
+            }
+        }
+        let dMean = winSum / Float(count)
+        let sMean = patch.reduce(0, +) / Float(count)
+        var totalDiff: Float = 0
+        var diffMap = [Float](repeating: 0, count: count)
+        for py in 0..<th {
+            for px in 0..<tw {
+                let dv = detGrid[(match.y + py) * 128 + match.x + px] - dMean
+                let sv = patch[py * tw + px] - sMean
+                let d = abs(dv - sv)
+                diffMap[py * tw + px] = d
+                totalDiff += d
+            }
+        }
+        let meanDiff = totalDiff / Float(count)
+        let similarity = max(0, min(1, 1 - Double(meanDiff) / 2.0))
+        let peakScore = max((1 - nccScore) * 1000, 0)
+
+        // 差异区域（窗口内 16px 块；窗口过小直接整窗）
+        let detGeometry = ImageUtils.letterbox(
+            imageWidth: detCG.width, imageHeight: detCG.height, targetWidth: 640, targetHeight: 640
+        )
+        var regions_out: [CGRect] = []
+        if tw >= 32, th >= 32 {
+            let gx = tw / 16, gy = th / 16
+            var blockMeans = [Float]()
+            for by in 0..<gy {
+                for bx in 0..<gx {
+                    var sum: Float = 0
+                    for py in 0..<16 {
+                        for px in 0..<16 {
+                            sum += diffMap[(by * 16 + py) * tw + bx * 16 + px]
+                        }
+                    }
+                    blockMeans.append(sum / 256)
+                }
+            }
+            let bMean = blockMeans.reduce(0, +) / Float(blockMeans.count)
+            let bVar = blockMeans.reduce(0) { $0 + ($1 - bMean) * ($1 - bMean) } / Float(blockMeans.count)
+            let threshold = max(strongBlockThreshold, bMean + 1.5 * sqrt(bVar))
+            for (i, bm) in blockMeans.enumerated() where bm > threshold {
+                let bx = i % gx, by = i / gx
+                let canvasRect = CGRect(
+                    x: Double(match.x + bx * 16) / 128.0, y: Double(match.y + by * 16) / 128.0,
+                    width: 16.0 / 128.0, height: 16.0 / 128.0
+                )
+                regions_out.append(unmap(canvasRect, geometry: detGeometry, imageWidth: detCG.width, imageHeight: detCG.height))
+            }
+        }
+        return DiffResult(similarity: similarity, regions: regions_out, peakScore: peakScore)
+    }
+
+    /// 画布归一化矩形 → 原图归一化（与块标注同约定）
+    static func unmap(_ rect: CGRect, geometry: LetterboxTransform, imageWidth: Int, imageHeight: Int) -> CGRect {
+        let px = (rect.minX * geometry.canvasWidth - geometry.dx) / geometry.scale / CGFloat(imageWidth)
+        let py = (rect.minY * geometry.canvasHeight - geometry.dy) / geometry.scale / CGFloat(imageHeight)
+        let pw = rect.width * geometry.canvasWidth / geometry.scale / CGFloat(imageWidth)
+        let ph = rect.height * geometry.canvasHeight / geometry.scale / CGFloat(imageHeight)
+        return CGRect(x: max(min(px, 1), 0), y: max(min(py, 1), 0), width: max(min(pw, 1), 0), height: max(min(ph, 1), 0))
     }
 
     /// 主入口：比较检测件与样张（regions 非空时仅在这些模板区域内比对）
