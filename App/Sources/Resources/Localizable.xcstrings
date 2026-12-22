@@ -4800,6 +4800,22 @@
           }
         }
       }
+    },
+    "reference.match.learningProgress": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Learning: %@ sample(s) — add more from different angles/lighting for steadier recognition"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "学习进度：已录入 %@ 张样张——建议不同角度/光照各录一张，识别越学越稳"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

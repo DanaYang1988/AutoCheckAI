@@ -153,6 +153,13 @@ struct ReferenceMatchService: Sendable {
         return HoleDetector.compare(template: templateHoles, detection: detected)
     }
 
+    /// 学习匹配：轮廓对全部样张轮廓取最大 Hu 相似度（多样张学习——
+    /// 同一零件多角度/光照的样张，任一匹配即认为找到零件）
+    static func bestContourSimilarity(contour: [CGPoint], against sampleContours: [[CGPoint]]) -> Double {
+        let detection = HuMoments(points: contour)
+        return sampleContours.map { detection.similarity(to: HuMoments(points: $0)) }.max() ?? 0
+    }
+
     /// 差异分判定（明确规则：≥阈值 NG，≥0.6×阈值 复核，否则 OK）
     static func verdict(score: Double, thresholdScore: Int) -> ReferenceMatchVerdict {
         let threshold = Double(thresholdScore)

@@ -93,6 +93,17 @@ final class HuMomentsTests: XCTestCase {
     // MARK: - 判定阈值
 
     @MainActor
+    func testBestContourSimilarityAcrossSamples() {
+        // 学习匹配：轮廓对全部样张取最佳（第二张样张形状更接近）
+        let detection = denseSquarePoints(scale: 0.6, offsetX: 0.2, offsetY: 0.2)
+        let sampleA = squarePoints(scale: 1.0)                       // 大方形（差异大）
+        let sampleB = denseSquarePoints(scale: 0.61, offsetX: 0.2, offsetY: 0.2)  // 接近检测轮廓
+        let similarity = ReferenceMatchService.bestContourSimilarity(contour: detection, against: [sampleA, sampleB])
+        XCTAssertGreaterThan(similarity, 0.9, "应与最接近的样张高度相似")
+        XCTAssertTrue(ReferenceMatchService.bestContourSimilarity(contour: detection, against: []).isZero)
+    }
+
+    @MainActor
     func testVerdictThresholds() {
         XCTAssertEqual(ReferenceMatchRule.verdict(similarity: 1.0), .ok)
         XCTAssertEqual(ReferenceMatchRule.verdict(similarity: 0.85), .ok)

@@ -217,6 +217,13 @@ struct ReferenceMatchView: View {
                 .font(.subheadline.bold())
                 .foregroundStyle(AppTheme.primaryDark)
 
+                if mode == .recordSample {
+                    // 学习进度提示（多样张 = 学习：多角度/光照各录一张，识别越学越稳）
+                    Text("reference.match.learningProgress \(samplesForSelectedPart.count)")
+                        .font(.caption.bold())
+                        .foregroundStyle(AppTheme.primaryDark)
+                }
+
                 if mode == .recordSample, !samplesForSelectedPart.isEmpty {
                     // 样张管理：多张样张列表（编辑/删除），每次录入追加
                     VStack(spacing: 6) {
@@ -273,20 +280,25 @@ struct ReferenceMatchView: View {
     /// 实时帧处理：分割描边 → 与模板轮廓 Hu 相似度 → 匹配/不匹配状态；
     /// 连续稳定匹配（约 1 秒）自动拍照进入完整检测管线
     private func handleLiveFrame(_ pixelBuffer: CVPixelBuffer) {
-        guard mode == .detect, let sample = selectedSample else { return }
-        let referencePoints = ReferenceMatchService.decodePoints(sample.contourPointsJSON)
-        guard referencePoints.count >= 8 else { return }
+        guard mode == .detect else { return }
+        // 学习匹配：全部样张轮廓逐一比对取最佳（多样张 = 越学越稳）
+        let sampleContours = samplesForSelectedPart.compactMap { sample -> [CGPoint]? in
+            let points = ReferenceMatchService.decodePoints(sample.contourPointsJSON)
+            return points.count >= 8 ? points : nil
+        }
+        guard !sampleContours.isEmpty else { return }
+        let thresholdOffset = Float(selectedSample?.thresholdOffset ?? 0)
         guard let grid = ImageDiffEngine.luminanceGrid(from: pixelBuffer, size: 128),
               let outline = ObjectSegmenter.outline(
                 fromGray: grid, width: 128, height: 128,
-                thresholdOffset: Float(sample.thresholdOffset)
+                thresholdOffset: thresholdOffset
               ),
               outline.count >= 8 else {
             liveStatus = .searching
             liveMatchedFrames = 0
             return
         }
-        let similarity = HuMoments(points: outline).similarity(to: HuMoments(points: referencePoints))
+        let similarity = ReferenceMatchService.bestContourSimilarity(contour: outline, against: sampleContours)
         if similarity >= 0.85 {
             liveStatus = .matched
             liveMatchedFrames += 1
