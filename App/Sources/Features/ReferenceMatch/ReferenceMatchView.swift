@@ -21,6 +21,7 @@ struct ReferenceMatchView: View {
     @State private var errorMessageKey: String?
     @State private var lastImage: UIImage?
     @State private var showTemplateEditor = false
+    @State private var editingSampleID: String?
     // 实时追踪状态（检测模式：实时显示模板 + 零件自动追踪匹配）
     enum LiveStatus { case idle, searching, matched, mismatched }
     @State private var liveStatus: LiveStatus = .idle
@@ -32,9 +33,16 @@ struct ReferenceMatchView: View {
         parts.first { $0.partIDRaw == selectedPartID }
     }
 
+    /// 当前零件的全部样张（多张样张支持，按录入时间新→旧）
+    private var samplesForSelectedPart: [ReferenceSampleEntity] {
+        guard let selectedPartID else { return [] }
+        return samples
+            .filter { $0.partIDRaw == selectedPartID }
+            .sorted { $0.createdAt > $1.createdAt }
+    }
+
     private var selectedSample: ReferenceSampleEntity? {
-        guard let selectedPartID else { return nil }
-        return samples.first { $0.partIDRaw == selectedPartID }
+        samplesForSelectedPart.first
     }
 
     var body: some View {
@@ -150,7 +158,7 @@ struct ReferenceMatchView: View {
             }
         }
         .sheet(isPresented: $showTemplateEditor) {
-            if let sample = selectedSample {
+            if let sample = samples.first(where: { $0.sampleID == editingSampleID }) ?? selectedSample {
                 NavigationStack {
                     TemplateEditView(sample: sample)
                 }
@@ -162,7 +170,7 @@ struct ReferenceMatchView: View {
 
     private func partChip(_ part: PartEntity) -> some View {
         let isSelected = selectedPartID == part.partIDRaw
-        let hasSample = samples.contains { $0.partIDRaw == part.partIDRaw }
+        let sampleCount = samples.filter { $0.partIDRaw == part.partIDRaw }.count
         return Button {
             selectedPartID = part.partIDRaw
             matchResult = nil
@@ -172,9 +180,14 @@ struct ReferenceMatchView: View {
                 HStack(spacing: 4) {
                     Text(part.partIDRaw)
                         .font(.caption.bold())
-                    Image(systemName: hasSample ? "checkmark.circle.fill" : "circle")
+                    Image(systemName: sampleCount > 0 ? "checkmark.circle.fill" : "circle")
                         .font(.caption)
-                        .foregroundStyle(hasSample ? AppTheme.ok : .secondary)
+                        .foregroundStyle(sampleCount > 0 ? AppTheme.ok : .secondary)
+                    if sampleCount > 1 {
+                        Text("×\(sampleCount)")
+                            .font(.system(size: 8, weight: .bold))
+                            .foregroundStyle(AppTheme.primary)
+                    }
                 }
                 Text(part.nameZh)
                     .font(.caption2)
@@ -204,35 +217,40 @@ struct ReferenceMatchView: View {
                 .font(.subheadline.bold())
                 .foregroundStyle(AppTheme.primaryDark)
 
-                if mode == .recordSample, let sample = selectedSample {
-                    // 样张管理：已录入 → 显示时间 + 模板编辑 + 删除
-                    HStack(spacing: 14) {
-                        Label {
-                            Text("reference.match.sampleRecorded \(sample.createdAt.formatted(date: .abbreviated, time: .shortened))")
-                        } icon: {
-                            Image(systemName: "checkmark.circle.fill")
-                                .foregroundStyle(AppTheme.ok)
-                        }
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
+                if mode == .recordSample, !samplesForSelectedPart.isEmpty {
+                    // 样张管理：多张样张列表（编辑/删除），每次录入追加
+                    VStack(spacing: 6) {
+                        ForEach(samplesForSelectedPart) { sample in
+                            HStack(spacing: 12) {
+                                Label {
+                                    Text(sample.createdAt.formatted(date: .abbreviated, time: .shortened))
+                                } icon: {
+                                    Image(systemName: "checkmark.circle.fill")
+                                        .foregroundStyle(AppTheme.ok)
+                                }
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
 
-                        Button {
-                            showTemplateEditor = true
-                        } label: {
-                            Label("template.edit.title", systemImage: "rectangle.dashed")
-                                .font(.caption.bold())
-                        }
-                        .buttonStyle(.plain)
-                        .foregroundStyle(AppTheme.primary)
+                                Button {
+                                    editingSampleID = sample.sampleID
+                                    showTemplateEditor = true
+                                } label: {
+                                    Label("template.edit.title", systemImage: "rectangle.dashed")
+                                        .font(.caption.bold())
+                                }
+                                .buttonStyle(.plain)
+                                .foregroundStyle(AppTheme.primary)
 
-                        Button(role: .destructive) {
-                            deleteSample()
-                        } label: {
-                            Label("reference.match.deleteSample", systemImage: "trash")
-                                .font(.caption.bold())
+                                Button(role: .destructive) {
+                                    deleteSample(sample)
+                                } label: {
+                                    Image(systemName: "trash")
+                                        .font(.caption)
+                                }
+                                .buttonStyle(.plain)
+                                .foregroundStyle(AppTheme.ng)
+                            }
                         }
-                        .buttonStyle(.plain)
-                        .foregroundStyle(AppTheme.ng)
                     }
                 }
             } else {
@@ -430,13 +448,10 @@ struct ReferenceMatchView: View {
     private func recordSample(partID: String, imageData: Data, points: [CGPoint], holes: [HoleDetector.DetectedHole]) {
         do {
             let path = try ReferenceSampleStore.shared.saveImage(imageData)
-            // 同零件已有样张则替换（样张唯一，重新录入即覆盖）
-            if let existing = samples.first(where: { $0.partIDRaw == partID }) {
-                ReferenceSampleStore.shared.deleteImage(relativePath: existing.imageRelativePath)
-                modelContext.delete(existing)
-            }
+            // 多张样张支持：每次录入追加新样张（不同光照/角度的标准照），
+            // 检测时对所有样张取最佳匹配
             let entity = ReferenceSampleEntity(
-                sampleID: "REF-\(partID)",
+                sampleID: UUID().uuidString,
                 partIDRaw: partID,
                 imageRelativePath: path,
                 contourPointsJSON: ReferenceMatchService.encodePoints(points),
@@ -445,7 +460,8 @@ struct ReferenceMatchView: View {
             modelContext.insert(entity)
             try modelContext.save()
             errorMessageKey = nil
-            // 参考设备工作流：录完样张直接进入模板编辑（框选检测区域+阈值+孔）
+            // 参考设备工作流：录完样张直接进入新样张的模板编辑（框选区域+阈值+孔）
+            editingSampleID = entity.sampleID
             showTemplateEditor = true
             let image = UIImage(data: imageData)?.normalizedOrientation()
             matchResult = MatchOutcome(
@@ -465,9 +481,8 @@ struct ReferenceMatchView: View {
         }
     }
 
-    /// 删除当前选中零件的样张（样张管理：可删可增）
-    private func deleteSample() {
-        guard let selectedPartID, let sample = samples.first(where: { $0.partIDRaw == selectedPartID }) else { return }
+    /// 删除指定样张（样张管理：可删可增，多张并存）
+    private func deleteSample(_ sample: ReferenceSampleEntity) {
         ReferenceSampleStore.shared.deleteImage(relativePath: sample.imageRelativePath)
         modelContext.delete(sample)
         try? modelContext.save()
@@ -476,40 +491,49 @@ struct ReferenceMatchView: View {
     }
 
     private func runDetection(partID: String, imageData: Data, points: [CGPoint]) {
-        guard let sample = samples.first(where: { $0.partIDRaw == partID }) else {
+        let partSamples = samples.filter { $0.partIDRaw == partID }
+        guard !partSamples.isEmpty else {
             errorMessageKey = "reference.match.noSample"
             return
         }
-        let referencePoints = ReferenceMatchService.decodePoints(sample.contourPointsJSON)
-        guard referencePoints.count >= 3 else {
-            errorMessageKey = "reference.match.noContour"
-            return
-        }
-        guard let detectionImage = UIImage(data: imageData)?.normalizedOrientation(),
-              let sampleImage = UIImage(contentsOfFile: ReferenceSampleStore.shared.url(forRelativePath: sample.imageRelativePath).path)?
-                .normalizedOrientation() else {
+        guard let detectionImage = UIImage(data: imageData)?.normalizedOrientation() else {
             errorMessageKey = "error.imageProcessing"
             return
         }
-        let templateHoles = ReferenceMatchService.decodeHoles(sample.holesJSON)
-        let outcome = ReferenceMatchService.match(
-            detectionImage: detectionImage,
-            sampleImage: sampleImage,
-            detectionPoints: points,
-            referencePoints: referencePoints,
-            regions: ReferenceMatchService.decodeRegions(sample.regionsJSON),
-            thresholdScore: sample.thresholdScore,
-            templateHoles: templateHoles,
-            holeMinArea: sample.minHoleArea,
-            thresholdOffset: sample.thresholdOffset
-        )
+        // 多张样张：逐一比对取差异分最低者（最佳匹配）
+        var best: (outcome: ReferenceMatchOutcome, referencePoints: [CGPoint], sampleImage: UIImage, templateHoles: [HoleDetector.DetectedHole])?
+        for sample in partSamples {
+            let referencePoints = ReferenceMatchService.decodePoints(sample.contourPointsJSON)
+            guard referencePoints.count >= 3 else { continue }
+            guard let sampleImage = UIImage(contentsOfFile: ReferenceSampleStore.shared.url(forRelativePath: sample.imageRelativePath).path)?
+                .normalizedOrientation() else { continue }
+            let templateHoles = ReferenceMatchService.decodeHoles(sample.holesJSON)
+            let outcome = ReferenceMatchService.match(
+                detectionImage: detectionImage,
+                sampleImage: sampleImage,
+                detectionPoints: points,
+                referencePoints: referencePoints,
+                regions: ReferenceMatchService.decodeRegions(sample.regionsJSON),
+                thresholdScore: sample.thresholdScore,
+                templateHoles: templateHoles,
+                holeMinArea: sample.minHoleArea,
+                thresholdOffset: sample.thresholdOffset
+            )
+            if best == nil || outcome.score < best!.outcome.score {
+                best = (outcome, referencePoints, sampleImage, templateHoles)
+            }
+        }
+        guard let best else {
+            errorMessageKey = "reference.match.noContour"
+            return
+        }
         matchResult = MatchOutcome(
-            outcome: outcome,
+            outcome: best.outcome,
             detectionPoints: points,
-            referencePoints: referencePoints,
-            sampleImage: sampleImage,
+            referencePoints: best.referencePoints,
+            sampleImage: best.sampleImage,
             detectionImage: detectionImage,
-            templateHoles: templateHoles
+            templateHoles: best.templateHoles
         )
     }
 

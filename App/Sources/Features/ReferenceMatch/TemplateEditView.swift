@@ -30,6 +30,10 @@ struct TemplateEditView: View {
     @State private var minHoleArea: Double = Double(HoleDetector.defaultMinHoleArea)
     /// 添加孔模式：开启后点击照片添加孔
     @State private var addingHole = false
+    /// 添加区域模式：开启后点击照片添加区域框、点已有框删除
+    @State private var addingRegion = false
+    /// 拖拽移动：拖动开始时命中的区域（移动而非新画）
+    @State private var movingRegionID: UUID?
     /// 模板轮廓（画布归一化坐标；叠加显示"描出轮廓"）
     @State private var outlinePoints: [CGPoint] = []
 
@@ -174,12 +178,17 @@ struct TemplateEditView: View {
 
             // 操作
             HStack(spacing: 12) {
+                Button(addingRegion ? "template.edit.addRegionDone" : "template.edit.addRegion") {
+                    addingRegion.toggle()
+                    addingHole = false
+                }
+                .buttonStyle(SecondaryActionButtonStyle())
                 Button("template.edit.autoRegion") {
                     autoSelectRegion()
                 }
                 .buttonStyle(SecondaryActionButtonStyle())
-                Button("template.edit.clear") {
-                    regions.removeAll()
+                Button("template.edit.redetectOutline") {
+                    redetectOutline()
                 }
                 .buttonStyle(SecondaryActionButtonStyle())
                 Button("template.edit.save") {
@@ -189,6 +198,12 @@ struct TemplateEditView: View {
             }
             .padding(.horizontal)
             .padding(.bottom, 16)
+            if addingRegion {
+                Text("template.edit.addRegionHint")
+                    .font(.caption2)
+                    .foregroundStyle(AppTheme.ng)
+                    .padding(.horizontal)
+            }
         }
         .themeBackground()
         .navigationTitle("template.edit.title")
@@ -241,6 +256,25 @@ struct TemplateEditView: View {
         return CGPoint(
             x: max(min((p.x * 640 - geometry.dx) / geometry.scale / CGFloat(cg.width), 1), 0),
             y: max(min((p.y * 640 - geometry.dy) / geometry.scale / CGFloat(cg.height), 1), 0)
+        )
+    }
+
+    /// 重新描边：按当前边缘阈值重跑分割描边（轮廓识别优化——现场调阈值
+    /// 后立即刷新轮廓），并同步重识别孔
+    private func redetectOutline() {
+        guard let image,
+              let cg = image.cgImage,
+              let buffer = ImageUtils.pixelBuffer(from: cg, width: 640, height: 640),
+              let grid = ImageDiffEngine.luminanceGrid(from: buffer, size: 128),
+              let outline = ObjectSegmenter.outline(
+                fromGray: grid, width: 128, height: 128,
+                thresholdOffset: Float(thresholdOffset)
+              ),
+              outline.count >= 8 else { return }
+        outlinePoints = outline
+        holes = HoleDetector.detect(
+            fromGray: grid, width: 128, height: 128,
+            minArea: Int(minHoleArea), thresholdOffset: Float(thresholdOffset)
         )
     }
 
@@ -309,27 +343,75 @@ struct TemplateEditView: View {
         .gesture(
             DragGesture(minimumDistance: 4, coordinateSpace: .local)
                 .onChanged { value in
-                    if dragStart == nil { dragStart = value.startLocation }
+                    if dragStart == nil {
+                        dragStart = value.startLocation
+                        // 起点命中已有区域 → 拖动移动该区域（手动调整空位区域位置）
+                        if !addingRegion {
+                            movingRegionID = hitTestRegion(value.startLocation, in: fitted.size)?.id
+                        }
+                    }
                     dragCurrent = value.location
                 }
                 .onEnded { value in
-                    if let start = dragStart {
-                        let r = rect(from: start, to: value.location, in: fitted.size)
-                        if r.width > 20, r.height > 20 {
-                            regions.append(RegionBox(rect: r))
-                        }
+                    defer { dragStart = nil; dragCurrent = nil; movingRegionID = nil }
+                    guard let start = dragStart else { return }
+                    if let movingID = movingRegionID,
+                       let index = regions.firstIndex(where: { $0.id == movingID }) {
+                        // 移动：按拖拽位移平移区域
+                        let dx = (value.location.x - start.x) / fitted.width
+                        let dy = (value.location.y - start.y) / fitted.height
+                        var rect = regions[index].rect
+                        rect.origin.x = max(min(rect.origin.x + dx, 1 - rect.width), 0)
+                        rect.origin.y = max(min(rect.origin.y + dy, 1 - rect.height), 0)
+                        regions[index].rect = rect
+                        return
                     }
-                    dragStart = nil
-                    dragCurrent = nil
+                    let r = rect(from: start, to: value.location, in: fitted.size)
+                    if r.width > 20, r.height > 20 {
+                        regions.append(RegionBox(rect: r))
+                    }
                 }
         )
         .simultaneousGesture(
             SpatialTapGesture()
                 .onEnded { value in
-                    guard addingHole else { return }
-                    addHole(at: value.location, in: fitted.size)
+                    if addingHole {
+                        addHole(at: value.location, in: fitted.size)
+                    } else if addingRegion {
+                        // 点已有点框 → 删除；点空白 → 添加默认大小区域框
+                        if let hit = hitTestRegion(value.location, in: fitted.size) {
+                            regions.removeAll { $0.id == hit.id }
+                        } else {
+                            let center = CGPoint(
+                                x: max(min(value.location.x / fitted.width, 1), 0),
+                                y: max(min(value.location.y / fitted.height, 1), 0)
+                            )
+                            let size = 0.15
+                            let rect = CGRect(
+                                x: max(min(center.x - size / 2, 1 - size), 0),
+                                y: max(min(center.y - size / 2, 1 - size), 0),
+                                width: size, height: size
+                            )
+                            regions.append(RegionBox(rect: rect))
+                        }
+                    }
                 }
         )
+    }
+
+    /// 命中测试：点是否落在某区域框内（扩 6pt 便于手指点选）
+    private func hitTestRegion(_ point: CGPoint, in size: CGSize) -> RegionBox? {
+        guard size.width > 0, size.height > 0 else { return nil }
+        let tolerance = CGPoint(x: 6 / size.width, y: 6 / size.height)
+        for box in regions.reversed() {
+            let rect = box.rect.insetBy(dx: -tolerance.x, dy: -tolerance.y)
+            let x = point.x / size.width
+            let y = point.y / size.height
+            if rect.contains(CGPoint(x: x, y: y)) {
+                return box
+            }
+        }
+        return nil
     }
 
     // MARK: - 坐标
@@ -393,6 +475,7 @@ struct TemplateEditView: View {
         sample.holesJSON = ReferenceMatchService.encodeHoles(holes)
         sample.minHoleArea = Int(minHoleArea)
         sample.thresholdOffset = Int(thresholdOffset)
+        sample.contourPointsJSON = ReferenceMatchService.encodePoints(outlinePoints)
         try? modelContext.save()
         dismiss()
     }

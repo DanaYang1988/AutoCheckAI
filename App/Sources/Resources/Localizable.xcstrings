@@ -4736,6 +4736,70 @@
           }
         }
       }
+    },
+    "template.edit.addRegion": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Add region"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "添加区域"
+          }
+        }
+      }
+    },
+    "template.edit.addRegionDone": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Adding…"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "添加区域中"
+          }
+        }
+      }
+    },
+    "template.edit.addRegionHint": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tap empty area to add a region box; tap a box to delete it; drag a box to move it"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "点击空白处添加区域框，点击已有框删除，拖动框可移动位置"
+          }
+        }
+      }
+    },
+    "template.edit.redetectOutline": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Re-trace outline"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "重新描边"
+          }
+        }
+      }
     }
   },
   "version": "1.0"
