@@ -33,69 +33,11 @@ struct TemplateEditView: View {
 
     var body: some View {
         VStack(spacing: 12) {
-            // 画布：样张 + 已选区域（绿框）+ 拖拽中（黄框）
+            // 画布：样张 + 已选区域（绿框）+ 孔标注（橙圈）+ 拖拽中（黄框）
             Group {
                 if let image {
                     GeometryReader { outer in
-                        let fitted = fittedRect(imageSize: image.size, in: outer.size)
-                        ZStack {
-                            Image(uiImage: image)
-                                .resizable()
-                            ForEach(regions) { box in
-                                RoundedRectangle(cornerRadius: 2)
-                                    .strokeBorder(AppTheme.ok, lineWidth: 2.5)
-                                    .frame(
-                                        width: box.rect.width * fitted.width,
-                                        height: box.rect.height * fitted.height
-                                    )
-                                    .position(
-                                        x: box.rect.midX * fitted.width,
-                                        y: box.rect.midY * fitted.height
-                                    )
-                            }
-                            // 孔特征标注（画布坐标 → 原图坐标）
-                            ForEach(Array(holes.enumerated()), id: \.offset) { _, hole in
-                                let p = unmap(hole.center)
-                                Circle()
-                                    .strokeBorder(AppTheme.review, lineWidth: 2.5)
-                                    .frame(width: 16, height: 16)
-                                    .position(x: p.x * fitted.width, y: p.y * fitted.height)
-                            }
-                            if let start = dragStart, let current = dragCurrent {
-                                let r = rect(from: start, to: current, in: fitted.size)
-                                RoundedRectangle(cornerRadius: 2)
-                                    .strokeBorder(AppTheme.review, lineWidth: 2.5)
-                                    .frame(width: r.width * fitted.width, height: r.height * fitted.height)
-                                    .position(x: r.midX * fitted.width, y: r.midY * fitted.height)
-                            }
-                        }
-                        .frame(width: fitted.width, height: fitted.height)
-                        .position(x: outer.size.width / 2, y: outer.size.height / 2)
-                        .contentShape(Rectangle())
-                        .gesture(
-                            DragGesture(minimumDistance: 4, coordinateSpace: .local)
-                                .onChanged { value in
-                                    if dragStart == nil { dragStart = value.startLocation }
-                                    dragCurrent = value.location
-                                }
-                                .onEnded { value in
-                                    if let start = dragStart {
-                                        let r = rect(from: start, to: value.location, in: fitted.size)
-                                        if r.width > 20, r.height > 20 {
-                                            regions.append(RegionBox(rect: r))
-                                        }
-                                    }
-                                    dragStart = nil
-                                    dragCurrent = nil
-                                }
-                        )
-                        .simultaneousGesture(
-                            TapGesture()
-                                .onEnded {
-                                    guard addingHole else { return }
-                                    addHole(at: $0.location, in: fitted.size)
-                                }
-                        )
+                        photoCanvas(image, outerSize: outer.size)
                     }
                 } else {
                     ContentUnavailableView("template.edit.noImage", systemImage: "photo")
@@ -307,6 +249,70 @@ struct TemplateEditView: View {
         holes = HoleDetector.detect(
             fromGray: grid, width: 128, height: 128,
             minArea: Int(minHoleArea), thresholdOffset: Float(thresholdOffset)
+        )
+    }
+
+    // MARK: - 画布（拆分子视图，避免超深表达式类型检查超时）
+
+    private func photoCanvas(_ image: UIImage, outerSize: CGSize) -> some View {
+        let fitted = fittedRect(imageSize: image.size, in: outerSize)
+        return ZStack {
+            Image(uiImage: image)
+                .resizable()
+            ForEach(regions) { box in
+                RoundedRectangle(cornerRadius: 2)
+                    .strokeBorder(AppTheme.ok, lineWidth: 2.5)
+                    .frame(
+                        width: box.rect.width * fitted.width,
+                        height: box.rect.height * fitted.height
+                    )
+                    .position(
+                        x: box.rect.midX * fitted.width,
+                        y: box.rect.midY * fitted.height
+                    )
+            }
+            // 孔特征标注（画布坐标 → 原图坐标）
+            ForEach(Array(holes.enumerated()), id: \.offset) { _, hole in
+                let p = unmap(hole.center)
+                Circle()
+                    .strokeBorder(AppTheme.review, lineWidth: 2.5)
+                    .frame(width: 16, height: 16)
+                    .position(x: p.x * fitted.width, y: p.y * fitted.height)
+            }
+            if let start = dragStart, let current = dragCurrent {
+                let r = rect(from: start, to: current, in: fitted.size)
+                RoundedRectangle(cornerRadius: 2)
+                    .strokeBorder(AppTheme.review, lineWidth: 2.5)
+                    .frame(width: r.width * fitted.width, height: r.height * fitted.height)
+                    .position(x: r.midX * fitted.width, y: r.midY * fitted.height)
+            }
+        }
+        .frame(width: fitted.width, height: fitted.height)
+        .position(x: outerSize.width / 2, y: outerSize.height / 2)
+        .contentShape(Rectangle())
+        .gesture(
+            DragGesture(minimumDistance: 4, coordinateSpace: .local)
+                .onChanged { value in
+                    if dragStart == nil { dragStart = value.startLocation }
+                    dragCurrent = value.location
+                }
+                .onEnded { value in
+                    if let start = dragStart {
+                        let r = rect(from: start, to: value.location, in: fitted.size)
+                        if r.width > 20, r.height > 20 {
+                            regions.append(RegionBox(rect: r))
+                        }
+                    }
+                    dragStart = nil
+                    dragCurrent = nil
+                }
+        )
+        .simultaneousGesture(
+            TapGesture()
+                .onEnded { value in
+                    guard addingHole else { return }
+                    addHole(at: value.location, in: fitted.size)
+                }
         )
     }
 
