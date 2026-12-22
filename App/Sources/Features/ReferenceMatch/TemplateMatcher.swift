@@ -57,7 +57,9 @@ enum TemplateMatcher {
                 let (sum, sqSum) = windowStats(x, y)
                 let mean = sum / Double(count)
                 let variance = max(sqSum / Double(count) - mean * mean, 0)
-                let windowNorm = sqrt(variance) * Double(count)
+                // 标准 NCC：score = Σ(tv−tMean)(iv−iMean) / (‖t‖ × ‖i‖)
+                // ‖i‖ = sqrt(Σ(iv−iMean)²) = sqrt(variance × count)
+                let windowNorm = sqrt(variance * Double(count))
                 guard windowNorm > 1e-6 else { continue }
                 var dot = 0.0
                 for ty in 0..<templateHeight {
@@ -67,7 +69,7 @@ enum TemplateMatcher {
                         dot += tv * iv
                     }
                 }
-                let score = dot / windowNorm
+                let score = dot / (Double(tNorm) * windowNorm)
                 if best == nil || score > best!.score {
                     best = (x, y, score)
                 }
