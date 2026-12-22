@@ -25,7 +25,6 @@ struct ReferenceMatchView: View {
     enum LiveStatus { case idle, searching, matched, mismatched }
     @State private var liveStatus: LiveStatus = .idle
     @State private var liveMatchedFrames = 0
-    @State private var liveTemplateImage: UIImage?
 
     enum Mode { case recordSample, detect }
 
@@ -139,10 +138,6 @@ struct ReferenceMatchView: View {
             if selectedPartID == nil, let first = parts.first {
                 selectedPartID = first.partIDRaw
             }
-            loadLiveTemplateImage()
-        }
-        .onChange(of: selectedPartID) {
-            loadLiveTemplateImage()
         }
         .alert("error.title", isPresented: Binding(
             get: { errorMessageKey != nil },
@@ -292,41 +287,34 @@ struct ReferenceMatchView: View {
     private var liveOverlay: some View {
         VStack {
             HStack {
-                // 模板卡片：实时显示模板（缩略图 + 描边，描边映射到图片适配矩形内）
-                if let image = liveTemplateImage {
+                // 模板卡片：实时显示样张生成的**轮廓**（线框图，非照片）——
+                // 操作员按轮廓对准零件（用户要求）
+                let contour = ReferenceMatchService.decodePoints(selectedSample?.contourPointsJSON ?? "[]")
+                if contour.count >= 3 {
                     VStack(spacing: 4) {
                         ZStack {
-                            Image(uiImage: image)
-                                .resizable()
-                                .aspectRatio(image.size, contentMode: .fit)
-                                .frame(width: 96, height: 96)
-                                .clipShape(RoundedRectangle(cornerRadius: 8))
-                            GeometryReader { geo in
-                                let fitted = fittedImageRect(imageSize: image.size, in: geo.size)
-                                let mapped = unmapPoints(
-                                    ReferenceMatchService.decodePoints(selectedSample?.contourPointsJSON ?? "[]"),
-                                    image: image
-                                )
-                                if mapped.count >= 3 {
-                                    Path { path in
-                                        path.move(to: CGPoint(
-                                            x: fitted.minX + mapped[0].x * fitted.width,
-                                            y: fitted.minY + mapped[0].y * fitted.height
-                                        ))
-                                        for point in mapped.dropFirst() {
-                                            path.addLine(to: CGPoint(
-                                                x: fitted.minX + point.x * fitted.width,
-                                                y: fitted.minY + point.y * fitted.height
-                                            ))
-                                        }
-                                        path.closeSubpath()
-                                    }
-                                    .stroke(AppTheme.ok, lineWidth: 1.5)
+                            RoundedRectangle(cornerRadius: 8)
+                                .fill(Color.black.opacity(0.65))
+                            // 轮廓按自身包围盒适配到 96×96（留 12% 边距）
+                            Canvas { context, size in
+                                let xs = contour.map(\.x), ys = contour.map(\.y)
+                                let minX = xs.min() ?? 0, maxX = xs.max() ?? 1
+                                let minY = ys.min() ?? 0, maxY = ys.max() ?? 1
+                                let spanX = max(maxX - minX, 1e-6), spanY = max(maxY - minY, 1e-6)
+                                let scale = min(size.width * 0.76 / spanX, size.height * 0.76 / spanY)
+                                let offsetX = (size.width - spanX * scale) / 2 - minX * scale
+                                let offsetY = (size.height - spanY * scale) / 2 - minY * scale
+                                var path = Path()
+                                path.move(to: CGPoint(x: contour[0].x * scale + offsetX, y: contour[0].y * scale + offsetY))
+                                for point in contour.dropFirst() {
+                                    path.addLine(to: CGPoint(x: point.x * scale + offsetX, y: point.y * scale + offsetY))
                                 }
+                                path.closeSubpath()
+                                context.stroke(path, with: .color(AppTheme.ok), lineWidth: 2)
                             }
                         }
                         .frame(width: 96, height: 96)
-                        Text("live.template")
+                        Text("live.templateOutline")
                             .font(.caption2.bold())
                             .foregroundStyle(.white)
                     }
@@ -373,15 +361,6 @@ struct ReferenceMatchView: View {
                 .padding(.vertical, 8)
                 .background(AppTheme.ng, in: Capsule())
         }
-    }
-
-    /// 加载当前零件样张缩略图（实时模板卡片）
-    private func loadLiveTemplateImage() {
-        guard let sample = selectedSample else {
-            liveTemplateImage = nil
-            return
-        }
-        liveTemplateImage = UIImage(contentsOfFile: ReferenceSampleStore.shared.url(forRelativePath: sample.imageRelativePath).path)
     }
 
     // MARK: - 模拟器兜底

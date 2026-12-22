@@ -4720,6 +4720,22 @@
           }
         }
       }
+    },
+    "live.templateOutline": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Template outline"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "模板轮廓"
+          }
+        }
+      }
     }
   },
   "version": "1.0"
