@@ -29,8 +29,9 @@ enum HoleDetector {
         }
     }
 
-    /// 孔分量最小面积（画布 128×128 下的像素数，默认 12；每零件可调——滤噪点）
-    static let defaultMinHoleArea = 12
+    /// 孔分量最小面积（画布 128×128 下的像素数，默认 8；每零件可调——滤噪点。
+    /// 用户反馈小孔漏检，12 偏大）
+    static let defaultMinHoleArea = 8
     /// 螺柱对比阈值：|像素 − 零件均值| 超过该值视为凸台特征（顶面反光/底部阴影）
     static let studContrast: Float = 60
 
@@ -103,10 +104,31 @@ enum HoleDetector {
                   cells.count < partArea / 2,  // 过大 = 不是孔（如零件断裂）
                   minX > minPX + margin, maxX < maxPX - margin,
                   minY > minPY + margin, maxY < maxPY - margin else { continue }
-            let cx = Double(cells.reduce(0) { $0 + $1.x }) / Double(cells.count)
-            let cy = Double(cells.reduce(0) { $0 + $1.y }) / Double(cells.count)
+            // 长条分量拆分（两个螺柱被桥接成一个分量——真机"两个螺柱标注在一起"）：
+            // 包围盒长宽比 > 2.5 且面积 ≥ 2×最小面积 → 沿长轴对半切成两个特征
+            let width_ = maxX - minX + 1
+            let height_ = maxY - minY + 1
             let cellMean = Float(cells.reduce(0.0) { $0 + Double(grid[$1.y * width + $1.x]) } / Double(cells.count))
             let kind: DetectedHole.Kind = abs(cellMean - bgMean) < 50 ? .hole : .stud
+            let aspect = Double(max(width_, height_)) / Double(max(min(width_, height_), 1))
+            // 仅螺柱类拆分（长条形孔/不规则孔是合法特征，不能误切）
+            if kind == .stud, aspect > 2.5, cells.count >= minArea * 2 {
+                let halfA = cells.filter { width_ >= height_ ? $0.x < minX + width_ / 2 : $0.y < minY + height_ / 2 }
+                let halfB = cells.filter { width_ >= height_ ? $0.x >= minX + width_ / 2 : $0.y >= minY + height_ / 2 }
+                for half in [halfA, halfB] where half.count >= minArea {
+                    let hx = Double(half.reduce(0) { $0 + $1.x }) / Double(half.count)
+                    let hy = Double(half.reduce(0) { $0 + $1.y }) / Double(half.count)
+                    features.append(DetectedHole(
+                        center: CGPoint(x: hx / Double(width - 1), y: hy / Double(height - 1)),
+                        relativeArea: Double(half.count) / Double(partArea),
+                        radius: sqrt(Double(half.count) / Double.pi) / Double(width - 1),
+                        kind: kind
+                    ))
+                }
+                continue
+            }
+            let cx = Double(cells.reduce(0) { $0 + $1.x }) / Double(cells.count)
+            let cy = Double(cells.reduce(0) { $0 + $1.y }) / Double(cells.count)
             features.append(DetectedHole(
                 center: CGPoint(x: cx / Double(width - 1), y: cy / Double(height - 1)),
                 relativeArea: Double(cells.count) / Double(partArea),

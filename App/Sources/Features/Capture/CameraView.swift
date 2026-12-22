@@ -16,11 +16,14 @@ struct CameraView: UIViewControllerRepresentable {
     let onCapture: (Data) -> Void
     /// 拍摄失败回调（此前静默忽略导致"点快门没反应"——现在明确提示）
     var onError: (() -> Void)? = nil
+    /// 实时帧回调（约 4fps；设置后开启视频数据输出，供实时追踪匹配）
+    var liveFrameHandler: ((CVPixelBuffer) -> Void)? = nil
 
     func makeUIViewController(context: Context) -> CameraViewController {
         let controller = CameraViewController()
         controller.onCapture = onCapture
         controller.onError = onError
+        controller.liveFrameHandler = liveFrameHandler
         controller.apply(captureTrigger: captureTrigger, focusPoint: nil, zoom: zoomFactor)
         return controller
     }
@@ -28,6 +31,7 @@ struct CameraView: UIViewControllerRepresentable {
     func updateUIViewController(_ uiViewController: CameraViewController, context: Context) {
         uiViewController.onCapture = onCapture
         uiViewController.onError = onError
+        uiViewController.liveFrameHandler = liveFrameHandler
         uiViewController.apply(captureTrigger: captureTrigger, focusPoint: focusPoint, zoom: zoomFactor)
         // 对焦点只消费一次
         if focusPoint != nil {
@@ -48,6 +52,14 @@ final class CameraViewController: UIViewController {
 
     var onCapture: ((Data) -> Void)?
     var onError: (() -> Void)?
+    var liveFrameHandler: ((CVPixelBuffer) -> Void)? {
+        didSet {
+            if liveFrameHandler != nil {
+                service.onLiveFrame = liveFrameHandler
+                service.enableLiveFrames()
+            }
+        }
+    }
 
     override func viewDidLoad() {
         super.viewDidLoad()

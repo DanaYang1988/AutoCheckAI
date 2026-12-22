@@ -159,7 +159,39 @@ enum ObjectSegmenter {
 
         func resolve(_ dark: [Bool]) -> (mask: [Bool], component: Set<Int>)? {
             let darkTouchesBorder = touchesBorder(dark, width: width, height: height)
-            let objectClass = darkTouchesBorder ? dark.map { !$0 } : dark
+            let light = dark.map { !$0 }
+            let lightTouchesBorder = touchesBorder(light, width: width, height: height)
+
+            // 目标类判定（真机"边缘范围太小，没有包含整个零件"根因）：
+            // 旧规则"触边类=背景"在零件占满画面时失效（零件触边被误判背景）。
+            // 新规则：中心区域 9 点采样多数决（拍摄对准零件；多点采样避免
+            // 中心恰在孔上误判）；兜底：不触边的类；再兜底：面积更大的类。
+            var objectClass: [Bool]
+            let cx = width / 2, cy = height / 2
+            let radius = max(min(width, height) / 3, 1)
+            let samples: [(Int, Int)] = [
+                (cx, cy), (cx - radius, cy), (cx + radius, cy),
+                (cx, cy - radius), (cx, cy + radius),
+                (cx - radius, cy - radius), (cx + radius, cy - radius),
+                (cx - radius, cy + radius), (cx + radius, cy + radius)
+            ]
+            let darkVotes = samples.reduce(0) { count, point in
+                let x = min(max(point.0, 0), width - 1)
+                let y = min(max(point.1, 0), height - 1)
+                return count + (dark[y * width + x] ? 1 : 0)
+            }
+            if darkVotes >= 5 {
+                objectClass = dark
+            } else if darkVotes <= 4 {
+                objectClass = light
+            } else if !darkTouchesBorder {
+                objectClass = dark
+            } else if !lightTouchesBorder {
+                objectClass = light
+            } else {
+                let darkCount = dark.reduce(0) { $0 + ($1 ? 1 : 0) }
+                objectClass = darkCount >= width * height / 2 ? dark : light
+            }
             guard let component = largestComponent(objectClass, width: width, height: height),
                   !component.isEmpty else { return nil }
             return (objectClass, component)

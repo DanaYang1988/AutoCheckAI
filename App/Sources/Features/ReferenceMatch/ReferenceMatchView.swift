@@ -21,6 +21,11 @@ struct ReferenceMatchView: View {
     @State private var errorMessageKey: String?
     @State private var lastImage: UIImage?
     @State private var showTemplateEditor = false
+    // 实时追踪状态（检测模式：实时显示模板 + 零件自动追踪匹配）
+    enum LiveStatus { case idle, searching, matched, mismatched }
+    @State private var liveStatus: LiveStatus = .idle
+    @State private var liveMatchedFrames = 0
+    @State private var liveTemplateImage: UIImage?
 
     enum Mode { case recordSample, detect }
 
@@ -66,8 +71,17 @@ struct ReferenceMatchView: View {
                     focusPoint: $focusPoint,
                     zoomFactor: $zoomFactor,
                     onCapture: handleCapture,
-                    onError: { errorMessageKey = "error.imageProcessing" }
+                    onError: { errorMessageKey = "error.imageProcessing" },
+                    liveFrameHandler: { buffer in
+                        // 视频队列 → 主线程（@State 更新）
+                        Task { @MainActor in
+                            handleLiveFrame(buffer)
+                        }
+                    }
                 )
+                if mode == .detect {
+                    liveOverlay
+                }
             }
             #endif
 
@@ -125,6 +139,10 @@ struct ReferenceMatchView: View {
             if selectedPartID == nil, let first = parts.first {
                 selectedPartID = first.partIDRaw
             }
+            loadLiveTemplateImage()
+        }
+        .onChange(of: selectedPartID) {
+            loadLiveTemplateImage()
         }
         .alert("error.title", isPresented: Binding(
             get: { errorMessageKey != nil },
@@ -235,6 +253,125 @@ struct ReferenceMatchView: View {
             }
         }
         .padding(.horizontal)
+    }
+
+    // MARK: - 实时追踪（检测模式）
+
+    /// 实时帧处理：分割描边 → 与模板轮廓 Hu 相似度 → 匹配/不匹配状态；
+    /// 连续稳定匹配（约 1 秒）自动拍照进入完整检测管线
+    private func handleLiveFrame(_ pixelBuffer: CVPixelBuffer) {
+        guard mode == .detect, let sample = selectedSample else { return }
+        let referencePoints = ReferenceMatchService.decodePoints(sample.contourPointsJSON)
+        guard referencePoints.count >= 8 else { return }
+        guard let grid = ImageDiffEngine.luminanceGrid(from: pixelBuffer, size: 128),
+              let outline = ObjectSegmenter.outline(
+                fromGray: grid, width: 128, height: 128,
+                thresholdOffset: Float(sample.thresholdOffset)
+              ),
+              outline.count >= 8 else {
+            liveStatus = .searching
+            liveMatchedFrames = 0
+            return
+        }
+        let similarity = HuMoments(points: outline).similarity(to: HuMoments(points: referencePoints))
+        if similarity >= 0.85 {
+            liveStatus = .matched
+            liveMatchedFrames += 1
+            if liveMatchedFrames >= 4 {
+                liveMatchedFrames = 0
+                captureTrigger += 1  // 稳定匹配 → 自动拍照（完整检测+落库）
+            }
+        } else {
+            liveStatus = .mismatched
+            liveMatchedFrames = 0
+        }
+    }
+
+    /// 检测模式实时叠加：模板卡片（样张+描边）+ 匹配状态横幅
+    @ViewBuilder
+    private var liveOverlay: some View {
+        VStack {
+            HStack {
+                // 模板卡片：实时显示模板（缩略图 + 描边）
+                if let image = liveTemplateImage {
+                    VStack(spacing: 4) {
+                        ZStack {
+                            Image(uiImage: image)
+                                .resizable()
+                                .aspectRatio(image.size, contentMode: .fit)
+                                .frame(width: 96, height: 96)
+                                .clipShape(RoundedRectangle(cornerRadius: 8))
+                            let mapped = unmapPoints(
+                                ReferenceMatchService.decodePoints(selectedSample?.contourPointsJSON ?? "[]"),
+                                image: image
+                            )
+                            if mapped.count >= 3 {
+                                Path { path in
+                                    path.move(to: CGPoint(x: mapped[0].x * 96, y: mapped[0].y * 96))
+                                    for point in mapped.dropFirst() {
+                                        path.addLine(to: CGPoint(x: point.x * 96, y: point.y * 96))
+                                    }
+                                    path.closeSubpath()
+                                }
+                                .stroke(AppTheme.ok, lineWidth: 1.5)
+                            }
+                        }
+                        Text("live.template")
+                            .font(.caption2.bold())
+                            .foregroundStyle(.white)
+                    }
+                    .padding(8)
+                    .background(.black.opacity(0.6), in: RoundedRectangle(cornerRadius: 10))
+                }
+                Spacer()
+            }
+
+            Spacer()
+
+            // 匹配状态横幅
+            liveStatusBanner
+                .padding(.bottom, 12)
+        }
+        .padding(12)
+        .allowsHitTesting(false)
+    }
+
+    @ViewBuilder
+    private var liveStatusBanner: some View {
+        switch liveStatus {
+        case .idle:
+            EmptyView()
+        case .searching:
+            Text("live.searching")
+                .font(.subheadline.bold())
+                .foregroundStyle(.white)
+                .padding(.horizontal, 14)
+                .padding(.vertical, 8)
+                .background(.black.opacity(0.55), in: Capsule())
+        case .matched:
+            Text("live.matched")
+                .font(.subheadline.bold())
+                .foregroundStyle(.white)
+                .padding(.horizontal, 14)
+                .padding(.vertical, 8)
+                .background(AppTheme.ok, in: Capsule())
+        case .mismatched:
+            Text("live.mismatched")
+                .font(.subheadline.bold())
+                .foregroundStyle(.white)
+                .padding(.horizontal, 14)
+                .padding(.vertical, 8)
+                .background(AppTheme.ng, in: Capsule())
+        }
+    }
+
+    /// 加载当前零件样张缩略图（实时模板卡片）
+    private func loadLiveTemplateImage() {
+        guard let sample = selectedSample else {
+            liveTemplateImage = nil
+            return
+        }
+        liveTemplateImage = UIImage(contentsOfFile: ReferenceSampleStore.shared.url(forRelativePath: sample.imageRelativePath).path)
     }
 
     // MARK: - 模拟器兜底

@@ -87,6 +87,23 @@ final class HoleDetectorTests: XCTestCase {
         XCTAssertEqual(features[0].kind, .hole)
     }
 
+    func testTwoConnectedStudsAreSplit() {
+        // 两个 8×8 螺柱被 2×4 桥接 → 包围盒 21×8（长宽比 2.6）→ 应拆成两个特征
+        var g = makeGrid()
+        for y in 60..<68 {
+            for x in 50..<58 { g[y * size + x] = 120 }
+            for x in 63..<71 { g[y * size + x] = 120 }
+        }
+        for y in 62..<66 {
+            for x in 58..<60 { g[y * size + x] = 120 }
+        }
+        let features = HoleDetector.detect(fromGray: g, width: size, height: size)
+        XCTAssertEqual(features.count, 2, "两个被桥接的螺柱应拆分为两个特征")
+        XCTAssertTrue(features.allSatisfy { $0.kind == .stud })
+        XCTAssertEqual(features[0].center.x, 54.0 / 127, accuracy: 2.0 / 127)
+        XCTAssertEqual(features[1].center.x, 67.0 / 127, accuracy: 2.0 / 127)
+    }
+
     func testBrightStudDetected() {
         // 焊接螺柱：零件表面异色凸台（8×8 中灰块，与背景灰阶差异 > 50 → 螺柱类）
         var g = makeGrid()

@@ -25,7 +25,7 @@ enum CameraServiceError: Error, Equatable {
 /// 职责：实时预览、拍照（async/await）、对焦与曝光（自动 + 手动点击）、变焦（原图/特写）、
 /// 权限与设备可用性、分辨率门（拍摄质量检测的第一道防线）。
 @MainActor
-final class CameraService: NSObject, AVCapturePhotoCaptureDelegate {
+final class CameraService: NSObject, AVCapturePhotoCaptureDelegate, AVCaptureVideoDataOutputSampleBufferDelegate {
     /// 质量门最低分辨率（长边 1280 / 短边 720）。过低分辨率无法支撑零件识别，直接拒绝。
     static let minimumWidth = 1280
     static let minimumHeight = 720
@@ -33,11 +33,32 @@ final class CameraService: NSObject, AVCapturePhotoCaptureDelegate {
     private let sessionQueue = DispatchQueue(label: "autocheck.camera.session")
     private let session = AVCaptureSession()
     private let photoOutput = AVCapturePhotoOutput()
+    private let videoOutput = AVCaptureVideoDataOutput()
+    private let videoQueue = DispatchQueue(label: "autocheck.camera.video")
     private var device: AVCaptureDevice?
     private var isConfigured = false
 
+    /// 实时帧回调（视频数据输出，帧率约 4fps；供实时追踪匹配使用）。
+    /// nonisolated(unsafe)：回调在 videoQueue 上触发，读写均为单队列事实串行。
+    nonisolated(unsafe) var onLiveFrame: ((CVPixelBuffer) -> Void)?
+    nonisolated(unsafe) private var lastLiveFrameTime: CFAbsoluteTime = 0
+
     /// 拍摄续体：delegate 回调后恢复 async 调用方
     private var captureContinuation: CheckedContinuation<Data, Error>?
+
+    /// 实时帧回调（videoQueue 上执行，帧率限制在 ~4fps）
+    nonisolated func captureOutput(
+        _ output: AVCaptureOutput,
+        didOutput sampleBuffer: CMSampleBuffer,
+        from connection: AVCaptureConnection
+    ) {
+        let now = CFAbsoluteTimeGetCurrent()
+        if now - lastLiveFrameTime < 0.25 { return }  // 晚帧丢弃外的二次节流
+        lastLiveFrameTime = now
+        guard let pixelBuffer = CMSampleBufferGetImageBuffer(sampleBuffer),
+              let handler = onLiveFrame else { return }
+        handler(pixelBuffer)
+    }
 
     // MARK: - 设备与权限
 
@@ -117,6 +138,27 @@ final class CameraService: NSObject, AVCapturePhotoCaptureDelegate {
     func stop() {
         sessionQueue.async { [session] in
             if session.isRunning { session.stopRunning() }
+        }
+    }
+
+    // MARK: - 实时帧（视频数据输出，供实时追踪匹配）
+
+    /// 开启实时帧流（约 4fps，晚帧丢弃）。多次调用幂等。
+    func enableLiveFrames() {
+        sessionQueue.async { [session, videoOutput, videoQueue] in
+            guard session.canAddOutput(videoOutput) else { return }
+            videoOutput.alwaysDiscardsLateVideoFrames = true
+            videoOutput.videoSettings = [kCVPixelBufferPixelFormatTypeKey as String: Int(kCVPixelFormatType_32BGRA)]
+            videoOutput.setSampleBufferDelegate(self, queue: videoQueue)
+            if session.canAddOutput(videoOutput) {
+                session.addOutput(videoOutput)
+                if let connection = videoOutput.connection(with: .video) {
+                    connection.videoOrientation = .portrait
+                    if connection.isVideoMinFrameDurationSupported {
+                        connection.videoMinFrameDuration = CMTime(value: 1, timescale: 4)
+                    }
+                }
+            }
         }
     }
 

@@ -62,6 +62,24 @@ final class ObjectSegmenterTests: XCTestCase {
         XCTAssertEqual(ys.max()!, Double(109) / 127, accuracy: 3.0 / 127)
     }
 
+    func testPartFillingFrameIsNotBackground() {
+        // 零件占满画面（4..124 全暗、触边），四角为背景——
+        // 旧"触边=背景"规则会误判；新中心采样多数决应选中零件
+        var g = [Float](repeating: 220, count: size * size)
+        for y in 4..<124 {
+            for x in 4..<124 {
+                g[y * size + x] = 40
+            }
+        }
+        let outline = ObjectSegmenter.outline(fromGray: g, width: size, height: size)
+        XCTAssertNotNil(outline, "占满画面的零件不应被判为背景")
+        let xs = outline!.map(\.x), ys = outline!.map(\.y)
+        XCTAssertEqual(xs.min()!, 4.0 / 127, accuracy: 3.0 / 127)
+        XCTAssertEqual(xs.max()!, 123.0 / 127, accuracy: 3.0 / 127)
+        XCTAssertEqual(ys.min()!, 4.0 / 127, accuracy: 3.0 / 127)
+        XCTAssertEqual(ys.max()!, 123.0 / 127, accuracy: 3.0 / 127)
+    }
+
     func testTouchesBorderDetection() {
         // 全黑（暗类触边）→ 暗类应为背景
         let allDark = [Bool](repeating: true, count: 16)
