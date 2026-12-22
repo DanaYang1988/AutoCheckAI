@@ -152,11 +152,9 @@ final class CameraService: NSObject, AVCapturePhotoCaptureDelegate, AVCaptureVid
             videoOutput.setSampleBufferDelegate(self, queue: videoQueue)
             if session.canAddOutput(videoOutput) {
                 session.addOutput(videoOutput)
+                // 帧率节流在 delegate 内做软件限频（~4fps）——iOS 无连接级帧时长 API
                 if let connection = videoOutput.connection(with: .video) {
                     connection.videoOrientation = .portrait
-                    if connection.isVideoMinFrameDurationSupported {
-                        connection.videoMinFrameDuration = CMTime(value: 1, timescale: 4)
-                    }
                 }
             }
         }
