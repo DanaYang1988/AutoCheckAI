@@ -125,6 +125,10 @@ enum ObjectSegmenter {
                 integral[(y + 1) * (width + 1) + x + 1] = integral[y * (width + 1) + x + 1] + rowSum
             }
         }
+        // 均匀区域（|像素 − 局部均值| < 3，无局部对比）自适应阈值失效——
+        // 回退全局 Otsu 分类，否则零件内部大片均匀区域会被误判为背景
+        // （CI 合成图测试暴露：孔检测多出虚假分量）
+        let globalThreshold = Float(otsuThreshold(grid))
         var mask = [Bool](repeating: false, count: width * height)
         for y in 0..<height {
             for x in 0..<width {
@@ -136,7 +140,12 @@ enum ObjectSegmenter {
                     - integral[(y1 + 1) * (width + 1) + x0]
                     + integral[y0 * (width + 1) + x0]
                 let localMean = Float(sum / Double(area))
-                mask[y * width + x] = grid[y * width + x] < localMean + offset
+                let value = grid[y * width + x]
+                if abs(value - localMean) < 3 {
+                    mask[y * width + x] = value <= globalThreshold
+                } else {
+                    mask[y * width + x] = value < localMean + offset
+                }
             }
         }
         return mask
