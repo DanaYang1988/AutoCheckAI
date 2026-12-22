@@ -292,7 +292,7 @@ struct ReferenceMatchView: View {
     private var liveOverlay: some View {
         VStack {
             HStack {
-                // 模板卡片：实时显示模板（缩略图 + 描边）
+                // 模板卡片：实时显示模板（缩略图 + 描边，描边映射到图片适配矩形内）
                 if let image = liveTemplateImage {
                     VStack(spacing: 4) {
                         ZStack {
@@ -301,21 +301,31 @@ struct ReferenceMatchView: View {
                                 .aspectRatio(image.size, contentMode: .fit)
                                 .frame(width: 96, height: 96)
                                 .clipShape(RoundedRectangle(cornerRadius: 8))
-                            let mapped = unmapPoints(
-                                ReferenceMatchService.decodePoints(selectedSample?.contourPointsJSON ?? "[]"),
-                                image: image
-                            )
-                            if mapped.count >= 3 {
-                                Path { path in
-                                    path.move(to: CGPoint(x: mapped[0].x * 96, y: mapped[0].y * 96))
-                                    for point in mapped.dropFirst() {
-                                        path.addLine(to: CGPoint(x: point.x * 96, y: point.y * 96))
+                            GeometryReader { geo in
+                                let fitted = fittedImageRect(imageSize: image.size, in: geo.size)
+                                let mapped = unmapPoints(
+                                    ReferenceMatchService.decodePoints(selectedSample?.contourPointsJSON ?? "[]"),
+                                    image: image
+                                )
+                                if mapped.count >= 3 {
+                                    Path { path in
+                                        path.move(to: CGPoint(
+                                            x: fitted.minX + mapped[0].x * fitted.width,
+                                            y: fitted.minY + mapped[0].y * fitted.height
+                                        ))
+                                        for point in mapped.dropFirst() {
+                                            path.addLine(to: CGPoint(
+                                                x: fitted.minX + point.x * fitted.width,
+                                                y: fitted.minY + point.y * fitted.height
+                                            ))
+                                        }
+                                        path.closeSubpath()
                                     }
-                                    path.closeSubpath()
+                                    .stroke(AppTheme.ok, lineWidth: 1.5)
                                 }
-                                .stroke(AppTheme.ok, lineWidth: 1.5)
                             }
                         }
+                        .frame(width: 96, height: 96)
                         Text("live.template")
                             .font(.caption2.bold())
                             .foregroundStyle(.white)
@@ -633,17 +643,21 @@ struct ReferenceMatchView: View {
                     .aspectRatio(image.size, contentMode: .fit)
                     .clipShape(RoundedRectangle(cornerRadius: 8))
                 GeometryReader { geo in
+                    // ⚠️ 叠加必须映射到图片的"实际适配矩形"内（fitted）——
+                    // 此前直接按容器尺寸映射，非正方形照片上描边/孔/区域全部
+                    // 拉伸错位（真机"模板比例拉伸与零件比例不匹配"根因）
+                    let fitted = fittedImageRect(imageSize: image.size, in: geo.size)
                     // 轮廓描边（追踪轮廓，黄色/绿色多边形）
                     if outline.count >= 3 {
                         Path { path in
                             path.move(to: CGPoint(
-                                x: outline[0].x * geo.size.width,
-                                y: outline[0].y * geo.size.height
+                                x: fitted.minX + outline[0].x * fitted.width,
+                                y: fitted.minY + outline[0].y * fitted.height
                             ))
                             for point in outline.dropFirst() {
                                 path.addLine(to: CGPoint(
-                                    x: point.x * geo.size.width,
-                                    y: point.y * geo.size.height
+                                    x: fitted.minX + point.x * fitted.width,
+                                    y: fitted.minY + point.y * fitted.height
                                 ))
                             }
                             path.closeSubpath()
@@ -652,25 +666,25 @@ struct ReferenceMatchView: View {
                     }
                     // 特征标注（尺寸随实际特征半径，贴合零件比例；绿=模板位置；红=缺陷；橙=偏移）
                     ForEach(Array(holeMarkers.enumerated()), id: \.offset) { _, marker in
-                        let diameter = max(10, min(CGFloat(marker.radius) * 2 * geo.size.width, 56))
+                        let diameter = max(10, min(CGFloat(marker.radius) * 2 * fitted.width, 56))
                         Circle()
                             .strokeBorder(marker.color, lineWidth: 2.5)
                             .frame(width: diameter, height: diameter)
                             .position(
-                                x: marker.center.x * geo.size.width,
-                                y: marker.center.y * geo.size.height
+                                x: fitted.minX + marker.center.x * fitted.width,
+                                y: fitted.minY + marker.center.y * fitted.height
                             )
                     }
                     ForEach(Array(regions.enumerated()), id: \.offset) { _, region in
                         RoundedRectangle(cornerRadius: 2)
                             .strokeBorder(AppTheme.ng, lineWidth: 2.5)
                             .frame(
-                                width: region.width * geo.size.width,
-                                height: region.height * geo.size.height
+                                width: region.width * fitted.width,
+                                height: region.height * fitted.height
                             )
                             .position(
-                                x: region.midX * geo.size.width,
-                                y: region.midY * geo.size.height
+                                x: fitted.minX + region.midX * fitted.width,
+                                y: fitted.minY + region.midY * fitted.height
                             )
                     }
                 }
@@ -685,6 +699,17 @@ struct ReferenceMatchView: View {
                 .font(.caption2)
                 .foregroundStyle(.secondary)
         }
+    }
+
+    /// 图像在容器内等比例适配矩形（叠加标注的坐标基准）
+    private func fittedImageRect(imageSize: CGSize, in size: CGSize) -> CGRect {
+        guard imageSize.width > 0, imageSize.height > 0, size.width > 0, size.height > 0 else {
+            return CGRect(origin: .zero, size: size)
+        }
+        let scale = min(size.width / imageSize.width, size.height / imageSize.height)
+        let w = imageSize.width * scale
+        let h = imageSize.height * scale
+        return CGRect(x: (size.width - w) / 2, y: (size.height - h) / 2, width: w, height: h)
     }
 
     /// 描边点（画布归一化 → 原图归一化，letterbox 反变换）
