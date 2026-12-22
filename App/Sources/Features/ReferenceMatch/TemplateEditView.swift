@@ -308,7 +308,7 @@ struct TemplateEditView: View {
                 }
         )
         .simultaneousGesture(
-            TapGesture()
+            SpatialTapGesture()
                 .onEnded { value in
                     guard addingHole else { return }
                     addHole(at: value.location, in: fitted.size)
