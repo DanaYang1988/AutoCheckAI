@@ -168,7 +168,9 @@ enum ObjectSegmenter {
             // 中心恰在孔上误判）；兜底：不触边的类；再兜底：面积更大的类。
             var objectClass: [Bool]
             let cx = width / 2, cy = height / 2
-            let radius = max(min(width, height) / 3, 1)
+            // 采样半径 min/8：太小会漏过小零件，太大（曾用 min/3）会越出零件
+            // 到背景上（CI 测试暴露：60% 宽度的零件被判反）
+            let radius = max(min(width, height) / 8, 1)
             let samples: [(Int, Int)] = [
                 (cx, cy), (cx - radius, cy), (cx + radius, cy),
                 (cx, cy - radius), (cx, cy + radius),
@@ -194,6 +196,8 @@ enum ObjectSegmenter {
             }
             guard let component = largestComponent(objectClass, width: width, height: height),
                   !component.isEmpty else { return nil }
+            // 目标超过画布 90% = 无有效分割（如纯色图整幅被判为目标，CI 暴露）
+            guard component.count < width * height * 9 / 10 else { return nil }
             return (objectClass, component)
         }
 
