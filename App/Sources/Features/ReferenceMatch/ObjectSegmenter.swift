@@ -117,10 +117,10 @@ enum ObjectSegmenter {
                 case 2, 13: add(top, right)
                 case 3, 12: add(left, right)
                 case 4, 11: add(bottom, right)
-                case 5: add(left, top); add(bottom, right)
-                case 6, 9: add(left, center); add(center, right); add(top, center); add(center, bottom)
+                case 5: add(left, top); add(bottom, right)          // 对角（tl+br）鞍点
+                case 6, 9: add(top, bottom)                          // 右半/左半竖边
                 case 7, 8: add(left, bottom)
-                case 10: add(left, bottom); add(top, right)
+                case 10: add(left, bottom); add(top, right)          // 对角（tr+bl）鞍点
                 default: break
                 }
             }
@@ -249,11 +249,51 @@ enum ObjectSegmenter {
         return mask
     }
 
+    /// 背景颜色模型（边框环鲁棒统计）：中位数 + MAD 容差。
+    /// 与背景颜色接近的像素 = 背景；letterbox 灰条（114±8）强制背景。
+    /// 对抗背景纹理/阴影干扰（用户："清晰区分零件边缘与背景，不要被干扰"）。
+    static func backgroundModelMask(fromGray grid: [Float], width: Int, height: Int) -> [Bool] {
+        var ring: [Float] = []
+        for y in 0..<height {
+            for x in 0..<width where x < 2 || x >= width - 2 || y < 2 || y >= height - 2 {
+                let v = grid[y * width + x]
+                if abs(v - 114) >= 8 {  // 灰条不参与背景统计
+                    ring.append(v)
+                }
+            }
+        }
+        guard ring.count > 8 else { return [] }
+        let sorted = ring.sorted()
+        let median = sorted[sorted.count / 2]
+        let deviations = ring.map { abs($0 - median) }.sorted()
+        let mad = deviations[deviations.count / 2]
+        let tolerance = max(3 * 1.4826 * mad, 12)
+        return grid.map { abs($0 - median) < tolerance || abs($0 - 114) < 8 }
+    }
+
     /// 目标掩码 + 最大连通域（供描边与孔检测共用）。
-    /// 优先自适应阈值（边缘准确）；若目标分量面积异常（<1% 或 >90% 画布）回退 Otsu。
+    /// 首选背景颜色模型（抗干扰最强）→ 自适应阈值 → Otsu；
+    /// 目标分量面积异常（<1% 或 >90% 画布）换下一路径。
     /// thresholdOffset：阈值微调（负=更敏感，用户可调，每零件独立）。
     static func objectMask(fromGray grid: [Float], width: Int, height: Int, thresholdOffset: Float = 0) -> (mask: [Bool], component: Set<Int>)? {
         guard width > 2, height > 2, grid.count == width * height else { return nil }
+
+        func validate(_ mask: [Bool]) -> (mask: [Bool], component: Set<Int>)? {
+            guard let component = largestComponent(mask, width: width, height: height),
+                  !component.isEmpty else { return nil }
+            let ratio = Double(component.count) / Double(width * height)
+            guard ratio > 0.01, ratio < 0.9 else { return nil }
+            return (mask, component)
+        }
+
+        // 1) 背景颜色模型：非背景分量 = 目标候选
+        let bgModel = backgroundModelMask(fromGray: grid, width: width, height: height)
+        if !bgModel.isEmpty {
+            let candidate = bgModel.map { !$0 }
+            if let result = validate(candidate) {
+                return result
+            }
+        }
 
         func resolve(_ dark: [Bool]) -> (mask: [Bool], component: Set<Int>)? {
             let darkTouchesBorder = touchesBorder(dark, width: width, height: height)

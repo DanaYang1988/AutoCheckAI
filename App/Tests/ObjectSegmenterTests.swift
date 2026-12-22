@@ -92,6 +92,40 @@ final class ObjectSegmenterTests: XCTestCase {
         XCTAssertEqual(ys.max()!, 83.5 / 127, accuracy: 0.6 / 127)
     }
 
+    func testBackgroundInterferenceIgnored() {
+        // 背景干扰：暗背景 + 边框角上一块亮干扰斑（与背景色差异大）；
+        // 背景颜色模型（中位数鲁棒统计）应把零件识别为唯一目标
+        var g = [Float](repeating: 20, count: size * size)  // 暗背景
+        for y in 2..<30 {                                    // 亮干扰斑（贴边框）
+            for x in 2..<30 { g[y * size + x] = 180 }
+        }
+        for y in 40..<100 {                                  // 亮零件（中心）
+            for x in 40..<100 { g[y * size + x] = 200 }
+        }
+        let outline = ObjectSegmenter.outline(fromGray: g, width: size, height: size)
+        XCTAssertNotNil(outline, "背景干扰不应导致分割失败")
+        let xs = outline!.map(\.x), ys = outline!.map(\.y)
+        XCTAssertEqual(xs.min()!, 39.5 / 127, accuracy: 1.0 / 127, "轮廓应贴合零件而非干扰斑")
+        XCTAssertEqual(xs.max()!, 99.5 / 127, accuracy: 1.0 / 127)
+        XCTAssertEqual(ys.min()!, 39.5 / 127, accuracy: 1.0 / 127)
+        XCTAssertEqual(ys.max()!, 99.5 / 127, accuracy: 1.0 / 127)
+    }
+
+    func testLetterboxGrayBarsAreBackground() {
+        // letterbox 灰条（114）环绕 + 暗零件：灰条必须判为背景，零件轮廓不受影响
+        var g = [Float](repeating: 114, count: size * size)
+        for y in 24..<104 {
+            for x in 24..<104 { g[y * size + x] = 40 }
+        }
+        let outline = ObjectSegmenter.outline(fromGray: g, width: size, height: size)
+        XCTAssertNotNil(outline)
+        let xs = outline!.map(\.x), ys = outline!.map(\.y)
+        XCTAssertEqual(xs.min()!, 23.5 / 127, accuracy: 1.0 / 127)
+        XCTAssertEqual(xs.max()!, 103.5 / 127, accuracy: 1.0 / 127)
+        XCTAssertEqual(ys.min()!, 23.5 / 127, accuracy: 1.0 / 127)
+        XCTAssertEqual(ys.max()!, 103.5 / 127, accuracy: 1.0 / 127)
+    }
+
     func testTouchesBorderDetection() {
         // 全黑（暗类触边）→ 暗类应为背景
         let allDark = [Bool](repeating: true, count: 16)
