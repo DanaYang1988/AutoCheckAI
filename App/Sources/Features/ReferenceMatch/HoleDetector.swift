@@ -29,9 +29,9 @@ enum HoleDetector {
         }
     }
 
-    /// 孔分量最小面积（画布 128×128 下的像素数，默认 8；每零件可调——滤噪点。
-    /// 用户反馈小孔漏检，12 偏大）
-    static let defaultMinHoleArea = 8
+    /// 孔分量最小面积（画布 128×128 下的像素数，默认 4；每零件可调——
+    /// 用户要求"不管多小的特征都单独标注"，4 为噪点底线，可下调到 2）
+    static let defaultMinHoleArea = 4
     /// 螺柱对比阈值：|像素 − 零件均值| 超过该值视为凸台特征（顶面反光/底部阴影）
     static let studContrast: Float = 60
 
@@ -58,7 +58,7 @@ enum HoleDetector {
             minPX = min(minPX, idx % width); maxPX = max(maxPX, idx % width)
             minPY = min(minPY, idx / width); maxPY = max(maxPY, idx / width)
         }
-        let margin = max(2, (maxPX - minPX) / 20)
+        let margin = max(1, (maxPX - minPX) / 40)
 
         var features: [DetectedHole] = []
 

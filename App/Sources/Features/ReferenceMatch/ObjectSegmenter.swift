@@ -51,26 +51,124 @@ enum ObjectSegmenter {
         // 1. 目标掩码 + 最大连通域（自适应阈值 → 触边类=背景 → 最大连通域）
         guard let (objectClass, component) = objectMask(fromGray: grid, width: width, height: height, thresholdOffset: thresholdOffset) else { return nil }
 
-        // 5. 轮廓追踪：Moore 8 邻域顺时针绕边界一周（准确沿零件边缘走一圈）
-        //    失败退回边界点质心角排序
-        var ordered = traceBoundary(of: component, width: width, height: height)
-        if ordered.count < 4 {
-            ordered = orderByAngleAroundCentroid(
-                boundaryCells(of: component, objectClass: objectClass, width: width, height: height),
-                width: width, height: height
-            )
+        // 5. 轮廓提取：行进方块（marching squares）——在 0.5 格边界处精确贴合
+        //    零件真实外缘（格心追踪天然内缩半格+阈值侵蚀，真机"轮廓收窄"）
+        //    失败退回 Moore 追踪/质心角排序
+        var contourPoints: [(Double, Double)] = marchingSquaresContour(
+            mask: objectClass, width: width, height: height, targetCells: component
+        )
+        if contourPoints.count < 4 {
+            var ordered = traceBoundary(of: component, width: width, height: height)
+            if ordered.count < 4 {
+                ordered = orderByAngleAroundCentroid(
+                    boundaryCells(of: component, objectClass: objectClass, width: width, height: height),
+                    width: width, height: height
+                )
+            }
+            contourPoints = ordered.map { (Double($0.0), Double($0.1)) }
         }
-        guard ordered.count >= 4 else { return nil }
+        guard contourPoints.count >= 4 else { return nil }
 
         // 6. 降采样（上限 512 点，描边更贴合）+ 归一化
-        let step = max(1, ordered.count / 512)
-        let sampled = stride(from: 0, to: ordered.count, by: step).map { ordered[$0] }
+        let step = max(1, contourPoints.count / 512)
+        let sampled = stride(from: 0, to: contourPoints.count, by: step).map { contourPoints[$0] }
         return sampled.map {
             CGPoint(
                 x: Double($0.0) / Double(width - 1),
                 y: Double($0.1) / Double(height - 1)
             )
         }
+    }
+
+    /// 行进方块轮廓：对目标掩码在格角坐标系提取 0.5 格边界，精确贴合零件外缘。
+    /// 输出闭合环（取最长环 = 外轮廓），格角坐标（0..width, 0..height）。
+    static func marchingSquaresContour(mask: [Bool], width: Int, height: Int, targetCells: Set<Int>) -> [(Double, Double)] {
+        guard width > 1, height > 1, mask.count == width * height else { return [] }
+        // 快速路径：掩码 = 目标分量本身（目标类可能有多个分量时取目标分量）
+        var grid = [Bool](repeating: false, count: mask.count)
+        for idx in targetCells { grid[idx] = true }
+
+        func value(_ x: Int, _ y: Int) -> Bool {
+            guard x >= 0, x < width, y >= 0, y < height else { return false }
+            return grid[y * width + x]
+        }
+
+        struct Segment: Hashable {
+            var x1: Double, y1: Double, x2: Double, y2: Double
+        }
+
+        var segments: [Segment] = []
+        for y in 0..<(height - 1) {
+            for x in 0..<(width - 1) {
+                let tl = value(x, y), tr = value(x + 1, y)
+                let br = value(x + 1, y + 1), bl = value(x, y + 1)
+                let index = (tl ? 1 : 0) | (tr ? 2 : 0) | (br ? 4 : 0) | (bl ? 8 : 0)
+                guard index != 0, index != 15 else { continue }
+                let cx = Double(x), cy = Double(y)
+                // 各边中点
+                let top = (cx + 0.5, cy), right = (cx + 1, cy + 0.5)
+                let bottom = (cx + 0.5, cy + 1), left = (cx, cy + 0.5)
+                let center = (cx + 0.5, cy + 0.5)
+                func add(_ a: (Double, Double), _ b: (Double, Double)) {
+                    segments.append(Segment(x1: a.0, y1: a.1, x2: b.0, y2: b.1))
+                }
+                switch index {
+                case 1, 14: add(left, top)
+                case 2, 13: add(top, right)
+                case 3, 12: add(left, right)
+                case 4, 11: add(bottom, right)
+                case 5: add(left, top); add(bottom, right)
+                case 6, 9: add(left, center); add(center, right); add(top, center); add(center, bottom)
+                case 7, 8: add(left, bottom)
+                case 10: add(left, bottom); add(top, right)
+                default: break
+                }
+            }
+        }
+        guard !segments.isEmpty else { return [] }
+
+        // 链成闭合环，取最长环（外轮廓）
+        var adjacency: [String: [Int]] = [:]
+        for (i, s) in segments.enumerated() {
+            let key1 = "\(Int(s.x1 * 2)):\(Int(s.y1 * 2))"
+            let key2 = "\(Int(s.x2 * 2)):\(Int(s.y2 * 2))"
+            adjacency[key1, default: []].append(i)
+            adjacency[key2, default: []].append(i)
+        }
+        var used = [Bool](repeating: false, count: segments.count)
+        var loops: [[(Double, Double)]] = []
+        for startIndex in segments.indices where !used[startIndex] {
+            used[startIndex] = true
+            var loop = [(segments[startIndex].x1, segments[startIndex].y1)]
+            var cursor = (segments[startIndex].x2, segments[startIndex].y2)
+            var guardCount = 0
+            while guardCount <= segments.count + 1 {
+                guardCount += 1
+                let key = "\(Int(cursor.0 * 2)):\(Int(cursor.1 * 2))"
+                var nextIndex: Int?
+                for candidate in adjacency[key] ?? [] where !used[candidate] {
+                    nextIndex = candidate
+                    break
+                }
+                if let next = nextIndex {
+                    used[next] = true
+                    let seg = segments[next]
+                    if abs(seg.x1 - cursor.0) < 1e-9, abs(seg.y1 - cursor.1) < 1e-9 {
+                        cursor = (seg.x2, seg.y2)
+                    } else if abs(seg.x2 - cursor.0) < 1e-9, abs(seg.y2 - cursor.1) < 1e-9 {
+                        cursor = (seg.x1, seg.y1)
+                    } else {
+                        break  // 链条断裂（孤立段）
+                    }
+                    loop.append(cursor)
+                } else {
+                    break
+                }
+            }
+            if loop.count >= 4 { loops.append(loop) }
+        }
+        guard let longest = loops.max(by: { $0.count < $1.count }) else { return [] }
+        return longest
     }
 
     /// Moore 邻域追踪（8 连通顺时针边界）：从最上最左成员出发沿边界绕行一周。

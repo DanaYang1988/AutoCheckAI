@@ -68,9 +68,23 @@ final class HoleDetectorTests: XCTestCase {
     }
 
     func testSpeckIsFiltered() {
-        // 2×2 亮噪点（面积 4 < 12）应被过滤
-        let g = makeGrid(speck: (60, 60))
+        // 单像素亮噪点（面积 1 < 最小 4）应被过滤
+        var g = makeGrid()
+        g[60 * size + 60] = 220
         XCTAssertTrue(HoleDetector.detect(fromGray: g, width: size, height: size).isEmpty)
+    }
+
+    func testTinyFeaturesAreDetected() {
+        // 用户要求：不管多小的特征都单独标注——两个 2×2 小特征（面积 4 ≥ 最小 4）都检出
+        var g = makeGrid()
+        for y in 40..<42 {
+            for x in 40..<42 { g[y * size + x] = 220 }
+            for x in 80..<82 { g[y * size + x] = 220 }
+        }
+        let features = HoleDetector.detect(fromGray: g, width: size, height: size)
+        XCTAssertEqual(features.count, 2, "2×2 小特征应单独标注")
+        XCTAssertEqual(features[0].center.x, 41.0 / 127, accuracy: 2.0 / 127)
+        XCTAssertEqual(features[1].center.x, 81.0 / 127, accuracy: 2.0 / 127)
     }
 
     func testIrregularSlitIsDetectedAsFeature() {

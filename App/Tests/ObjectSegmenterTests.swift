@@ -80,6 +80,18 @@ final class ObjectSegmenterTests: XCTestCase {
         XCTAssertEqual(ys.max()!, 123.0 / 127, accuracy: 3.0 / 127)
     }
 
+    func testMarchingSquaresHugsPartBoundary() {
+        // 行进方块在 0.5 格边界提取轮廓——外接框应精确贴合矩形外缘
+        //（格心追踪会内缩半格，真机"轮廓收窄"根因）
+        let g = grid(bg: 220, rect: (20, 24, 80, 60), obj: 20)
+        let outline = ObjectSegmenter.outline(fromGray: g, width: size, height: size)!
+        let xs = outline.map(\.x), ys = outline.map(\.y)
+        XCTAssertEqual(xs.min()!, 19.5 / 127, accuracy: 0.6 / 127)
+        XCTAssertEqual(xs.max()!, 99.5 / 127, accuracy: 0.6 / 127)
+        XCTAssertEqual(ys.min()!, 23.5 / 127, accuracy: 0.6 / 127)
+        XCTAssertEqual(ys.max()!, 83.5 / 127, accuracy: 0.6 / 127)
+    }
+
     func testTouchesBorderDetection() {
         // 全黑（暗类触边）→ 暗类应为背景
         let allDark = [Bool](repeating: true, count: 16)
