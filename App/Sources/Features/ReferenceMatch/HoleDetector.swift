@@ -34,6 +34,9 @@ enum HoleDetector {
     static let defaultMinHoleArea = 4
     /// 螺柱对比阈值：|像素 − 零件均值| 超过该值视为凸台特征（顶面反光/底部阴影）
     static let studContrast: Float = 60
+    /// 特征对比度下限：|特征均值 − 零件均值| ≥ 40 才算特征——
+    /// 真实孔/螺柱与零件表面差异大，纹理噪点对比弱（真机"222 旁边噪点太多"）
+    static let minFeatureContrast: Float = 40
 
     /// 从灰度图检测零件上的特征（孔类+螺柱类，按 x 排序稳定输出）。
     /// minArea：最小特征面积（可调）；thresholdOffset：分割阈值微调（传给分割）
@@ -75,6 +78,11 @@ enum HoleDetector {
         }
         let bgMean = Float(bgSum / Double(max(bgCount, 1)))
 
+        // 零件均值（特征对比度过滤基准）
+        var partSum = 0.0
+        for idx in part { partSum += Double(grid[idx]) }
+        let partMean = Float(partSum / Double(partArea))
+
         // 1) 孔/表面特征：被包围的背景连通域（形状不限——方孔/椭圆孔/不规则孔均可）
         var visited = [Bool](repeating: false, count: background.count)
         for start in 0..<background.count where background[start] && !visited[start] {
@@ -104,6 +112,9 @@ enum HoleDetector {
                   cells.count < partArea / 2,  // 过大 = 不是孔（如零件断裂）
                   minX > minPX + margin, maxX < maxPX - margin,
                   minY > minPY + margin, maxY < maxPY - margin else { continue }
+            // 对比度过滤：与零件表面颜色差异 ≥ 40 灰阶（纹理噪点对比弱被滤除）
+            let holeMean = Float(cells.reduce(0.0) { $0 + Double(grid[$1.y * width + $1.x]) } / Double(cells.count))
+            guard abs(holeMean - partMean) >= minFeatureContrast else { continue }
             // 长条分量拆分（两个螺柱被桥接成一个分量——真机"两个螺柱标注在一起"）：
             // 包围盒长宽比 > 2.5 且面积 ≥ 2×最小面积 → 沿长轴对半切成两个特征
             let width_ = maxX - minX + 1
@@ -137,10 +148,7 @@ enum HoleDetector {
             ))
         }
 
-        // 2) 螺柱/凸台类：零件像素中灰度显著偏离零件均值的连通域
-        var partSum = 0.0
-        for idx in part { partSum += Double(grid[idx]) }
-        let partMean = Float(partSum / Double(partArea))
+        // 2) 螺柱/凸台类：零件像素中灰度显著偏离零件均值的连通域（partMean 已在上方计算）
         var deviation = [Bool](repeating: false, count: grid.count)
         for idx in part {
             if abs(grid[idx] - partMean) > studContrast {

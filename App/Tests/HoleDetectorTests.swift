@@ -74,6 +74,17 @@ final class HoleDetectorTests: XCTestCase {
         XCTAssertTrue(HoleDetector.detect(fromGray: g, width: size, height: size).isEmpty)
     }
 
+    func testLowContrastTextureIsFiltered() {
+        // 3×3 低对比斑块（灰度 70 vs 零件 40，对比 30 < 40）→ 纹理噪点过滤
+        // （真机"222 旁边噪点太多"的根因：小面积过滤放宽后纹理斑混入）
+        var g = makeGrid()
+        for y in 60..<63 {
+            for x in 60..<63 { g[y * size + x] = 70 }
+        }
+        XCTAssertTrue(HoleDetector.detect(fromGray: g, width: size, height: size).isEmpty,
+                      "低对比纹理斑应被对比度过滤")
+    }
+
     func testTinyFeaturesAreDetected() {
         // 用户要求：不管多小的特征都单独标注——两个 2×2 小特征（面积 4 ≥ 最小 4）都检出
         var g = makeGrid()
