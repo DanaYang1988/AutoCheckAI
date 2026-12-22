@@ -61,7 +61,20 @@ enum HoleDetector {
 
         var features: [DetectedHole] = []
 
-        // 1) 孔类：被包围的背景连通域（形状不限——方孔/椭圆孔/不规则孔均可）
+        // 背景基准灰阶（外圈 2 像素平均）：被包围分量与背景接近 = 通孔（露出背景），
+        // 差异大 = 表面特征（螺柱/凸台顶面等异色区域）
+        var bgSum = 0.0
+        var bgCount = 0
+        for idx in 0..<grid.count {
+            let x = idx % width, y = idx / width
+            if x < 2 || x >= width - 2 || y < 2 || y >= height - 2 {
+                bgSum += Double(grid[idx])
+                bgCount += 1
+            }
+        }
+        let bgMean = Float(bgSum / Double(max(bgCount, 1)))
+
+        // 1) 孔/表面特征：被包围的背景连通域（形状不限——方孔/椭圆孔/不规则孔均可）
         var visited = [Bool](repeating: false, count: background.count)
         for start in 0..<background.count where background[start] && !visited[start] {
             var cells: [(x: Int, y: Int)] = []
@@ -92,11 +105,13 @@ enum HoleDetector {
                   minY > minPY + margin, maxY < maxPY - margin else { continue }
             let cx = Double(cells.reduce(0) { $0 + $1.x }) / Double(cells.count)
             let cy = Double(cells.reduce(0) { $0 + $1.y }) / Double(cells.count)
+            let cellMean = Float(cells.reduce(0.0) { $0 + Double(grid[$1.y * width + $1.x]) } / Double(cells.count))
+            let kind: DetectedHole.Kind = abs(cellMean - bgMean) < 50 ? .hole : .stud
             features.append(DetectedHole(
                 center: CGPoint(x: cx / Double(width - 1), y: cy / Double(height - 1)),
                 relativeArea: Double(cells.count) / Double(partArea),
                 radius: sqrt(Double(cells.count) / Double.pi) / Double(width - 1),
-                kind: .hole
+                kind: kind
             ))
         }
 

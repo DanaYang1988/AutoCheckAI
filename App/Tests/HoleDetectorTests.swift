@@ -88,15 +88,15 @@ final class HoleDetectorTests: XCTestCase {
     }
 
     func testBrightStudDetected() {
-        // 焊接螺柱：零件表面亮色凸台（8×8 亮块，灰度偏离零件均值 > 60）
+        // 焊接螺柱：零件表面异色凸台（8×8 中灰块，与背景灰阶差异 > 50 → 螺柱类）
         var g = makeGrid()
         for y in 60..<68 {
             for x in 60..<68 {
-                g[y * size + x] = 180
+                g[y * size + x] = 120
             }
         }
         let features = HoleDetector.detect(fromGray: g, width: size, height: size)
-        XCTAssertEqual(features.count, 1, "亮色凸台（螺柱）应被检出")
+        XCTAssertEqual(features.count, 1, "异色凸台（螺柱）应被检出")
         XCTAssertEqual(features[0].kind, .stud)
         XCTAssertEqual(features[0].center.x, 64.0 / 127, accuracy: 2.0 / 127)
         XCTAssertEqual(features[0].center.y, 64.0 / 127, accuracy: 2.0 / 127)
