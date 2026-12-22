@@ -171,7 +171,7 @@ struct ReferenceMatchService: Sendable {
     }
 
     static func encodeHoles(_ holes: [HoleDetector.DetectedHole]) -> String {
-        let array = holes.map { [$0.center.x, $0.center.y, $0.relativeArea] }
+        let array = holes.map { [$0.center.x, $0.center.y, $0.relativeArea, $0.radius, Double($0.kind.rawValue)] }
         let data = try! JSONSerialization.data(withJSONObject: array)
         return String(data: data, encoding: .utf8)!
     }
@@ -182,6 +182,15 @@ struct ReferenceMatchService: Sendable {
             return []
         }
         return array.compactMap { values in
+            // 兼容旧格式（3 值：无半径/类型）
+            if values.count >= 5 {
+                return HoleDetector.DetectedHole(
+                    center: CGPoint(x: values[0], y: values[1]),
+                    relativeArea: values[2],
+                    radius: values[3],
+                    kind: HoleDetector.DetectedHole.Kind(rawValue: Int(values[4])) ?? .hole
+                )
+            }
             guard values.count == 3 else { return nil }
             return HoleDetector.DetectedHole(
                 center: CGPoint(x: values[0], y: values[1]),

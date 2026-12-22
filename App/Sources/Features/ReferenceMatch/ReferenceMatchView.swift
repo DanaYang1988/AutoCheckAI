@@ -487,7 +487,7 @@ struct ReferenceMatchView: View {
         regions: [CGRect],
         outline: [CGPoint],
         outlineColor: Color,
-        holeMarkers: [(center: CGPoint, color: Color)]
+        holeMarkers: [(center: CGPoint, radius: Double, color: Color)]
     ) -> some View {
         VStack(spacing: 4) {
             ZStack {
@@ -513,11 +513,12 @@ struct ReferenceMatchView: View {
                         }
                         .stroke(outlineColor, lineWidth: 2)
                     }
-                    // 孔特征标注（绿=模板孔位置；红=缺陷；橙=偏移）
+                    // 特征标注（尺寸随实际特征半径，贴合零件比例；绿=模板位置；红=缺陷；橙=偏移）
                     ForEach(Array(holeMarkers.enumerated()), id: \.offset) { _, marker in
+                        let diameter = max(10, min(CGFloat(marker.radius) * 2 * geo.size.width, 56))
                         Circle()
                             .strokeBorder(marker.color, lineWidth: 2.5)
-                            .frame(width: 14, height: 14)
+                            .frame(width: diameter, height: diameter)
                             .position(
                                 x: marker.center.x * geo.size.width,
                                 y: marker.center.y * geo.size.height
@@ -563,12 +564,12 @@ struct ReferenceMatchView: View {
         }
     }
 
-    /// 孔标注（模板孔画布坐标 → 原图坐标；缺陷按类型着色）
+    /// 特征标注（模板特征画布坐标 → 原图坐标；尺寸随半径；缺陷按类型着色）
     private func holeMarkers(
         for image: UIImage,
         templateHoles: [HoleDetector.DetectedHole],
         issues: [HoleDetector.HoleIssue]
-    ) -> [(center: CGPoint, color: Color)] {
+    ) -> [(center: CGPoint, radius: Double, color: Color)] {
         guard let cg = image.cgImage else { return [] }
         let geometry = ImageUtils.letterbox(
             imageWidth: cg.width, imageHeight: cg.height, targetWidth: 640, targetHeight: 640
@@ -579,15 +580,19 @@ struct ReferenceMatchView: View {
                 y: max(min((p.y * 640 - geometry.dy) / geometry.scale / CGFloat(cg.height), 1), 0)
             )
         }
-        var markers: [(CGPoint, Color)] = templateHoles.map { (unmap($0.center), AppTheme.ok) }
+        // 半径：画布归一化半径 → 原图归一化（x 方向缩放一致）
+        let radiusScale = 640.0 / geometry.scale / Double(cg.width)
+        var markers: [(CGPoint, Double, Color)] = templateHoles.map {
+            (unmap($0.center), $0.radius * radiusScale, $0.kind == .stud ? .blue : AppTheme.ok)
+        }
         for issue in issues {
             switch issue {
             case .missing(let hole), .extra(let hole):
-                markers.append((unmap(hole.center), AppTheme.ng))
+                markers.append((unmap(hole.center), hole.radius * radiusScale, AppTheme.ng))
             case .blocked(let template, _):
-                markers.append((unmap(template.center), AppTheme.ng))
+                markers.append((unmap(template.center), template.radius * radiusScale, AppTheme.ng))
             case .offset(let template, _, _):
-                markers.append((unmap(template.center), AppTheme.review))
+                markers.append((unmap(template.center), template.radius * radiusScale, AppTheme.review))
             }
         }
         return markers

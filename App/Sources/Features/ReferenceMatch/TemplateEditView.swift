@@ -286,12 +286,13 @@ struct TemplateEditView: View {
                         y: box.rect.midY * fitted.height
                     )
             }
-            // 孔特征标注（画布坐标 → 原图坐标）
+            // 特征标注（尺寸随实际半径；橙=孔类，蓝=螺柱类）
             ForEach(Array(holes.enumerated()), id: \.offset) { _, hole in
                 let p = unmap(hole.center)
+                let diameter = max(10, min(CGFloat(hole.radius) * 2 * fitted.width, 56))
                 Circle()
-                    .strokeBorder(AppTheme.review, lineWidth: 2.5)
-                    .frame(width: 16, height: 16)
+                    .strokeBorder(hole.kind == .stud ? Color.blue : AppTheme.review, lineWidth: 2.5)
+                    .frame(width: diameter, height: diameter)
                     .position(x: p.x * fitted.width, y: p.y * fitted.height)
             }
             if let start = dragStart, let current = dragCurrent {

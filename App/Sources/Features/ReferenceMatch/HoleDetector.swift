@@ -1,25 +1,41 @@
 import Foundation
 
-/// 孔特征主动识别（协议第 2 条：开孔未开/多开孔/堵塞）。
-/// 原理：零件区域内部被"包围"的背景连通域 = 孔——
-/// 与画布边缘不连通的非零件类分量、且其包围盒落在零件包围盒内部（留边距）。
+/// 孔/特征主动识别（协议第 2 条：开孔未开/多开孔/堵塞 + 焊接螺柱等特征）。
+/// 两类特征：
+/// - 孔类（方孔/椭圆孔/不规则孔）：零件区域内被"包围"的背景连通域
+///   （与画布边缘不连通、包围盒落在零件内留边距）——形状不限，圆度不滤
+/// - 螺柱/凸台类：零件像素中灰度显著偏离零件均值的连通域（凸起顶面
+///   反光或底部阴影）——同样被零件包围
 /// 纯数组运算，CI 可测。
 enum HoleDetector {
 
     struct DetectedHole: Equatable {
+        enum Kind: Int { case hole = 0, stud = 1 }
+
         /// 中心（画布归一化，左上原点）
         var center: CGPoint
-        /// 相对面积 = 孔面积 / 零件面积（堵塞判定：检测孔面积 < 模板 50%）
+        /// 相对面积 = 特征面积 / 零件面积（堵塞判定：检测孔面积 < 模板 50%）
         var relativeArea: Double
+        /// 画布归一化半径（显示标注比例贴合实际特征大小）
+        var radius: Double
+        /// 特征类型（孔/螺柱；比对按位置，类型用于显示着色）
+        var kind: Kind
+
+        init(center: CGPoint, relativeArea: Double, radius: Double = 0.01, kind: Kind = .hole) {
+            self.center = center
+            self.relativeArea = relativeArea
+            self.radius = radius
+            self.kind = kind
+        }
     }
 
     /// 孔分量最小面积（画布 128×128 下的像素数，默认 12；每零件可调——滤噪点）
     static let defaultMinHoleArea = 12
-    /// 圆度下限（4πA/P²）：真实孔接近圆形；纹理/阴影/划痕形状不规则被滤除
-    static let minCircularity = 0.35
+    /// 螺柱对比阈值：|像素 − 零件均值| 超过该值视为凸台特征（顶面反光/底部阴影）
+    static let studContrast: Float = 60
 
-    /// 从灰度图检测零件上的孔（中心/相对面积，按 x 排序稳定输出）。
-    /// minArea：最小孔面积（可调）；thresholdOffset：分割阈值微调（传给分割）
+    /// 从灰度图检测零件上的特征（孔类+螺柱类，按 x 排序稳定输出）。
+    /// minArea：最小特征面积（可调）；thresholdOffset：分割阈值微调（传给分割）
     static func detect(
         fromGray grid: [Float],
         width: Int,
@@ -43,8 +59,9 @@ enum HoleDetector {
         }
         let margin = max(2, (maxPX - minPX) / 20)
 
-        // 背景分量 → 孔候选（不触画布边、包围盒完全落在零件包围盒内）
-        var holes: [DetectedHole] = []
+        var features: [DetectedHole] = []
+
+        // 1) 孔类：被包围的背景连通域（形状不限——方孔/椭圆孔/不规则孔均可）
         var visited = [Bool](repeating: false, count: background.count)
         for start in 0..<background.count where background[start] && !visited[start] {
             var cells: [(x: Int, y: Int)] = []
@@ -73,19 +90,62 @@ enum HoleDetector {
                   cells.count < partArea / 2,  // 过大 = 不是孔（如零件断裂）
                   minX > minPX + margin, maxX < maxPX - margin,
                   minY > minPY + margin, maxY < maxPY - margin else { continue }
-            // 圆度过滤：真实孔接近圆形；纹理/阴影/划痕/凹槽形状不规则
-            let perimeter = boundaryPerimeter(cells)
-            guard perimeter > 0 else { continue }
-            let circularity = 4 * Double.pi * Double(cells.count) / (Double(perimeter) * Double(perimeter))
-            guard circularity >= minCircularity else { continue }
             let cx = Double(cells.reduce(0) { $0 + $1.x }) / Double(cells.count)
             let cy = Double(cells.reduce(0) { $0 + $1.y }) / Double(cells.count)
-            holes.append(DetectedHole(
+            features.append(DetectedHole(
                 center: CGPoint(x: cx / Double(width - 1), y: cy / Double(height - 1)),
-                relativeArea: Double(cells.count) / Double(partArea)
+                relativeArea: Double(cells.count) / Double(partArea),
+                radius: sqrt(Double(cells.count) / Double.pi) / Double(width - 1),
+                kind: .hole
             ))
         }
-        return holes.sorted { $0.center.x < $1.center.x }
+
+        // 2) 螺柱/凸台类：零件像素中灰度显著偏离零件均值的连通域
+        var partSum = 0.0
+        for idx in part { partSum += Double(grid[idx]) }
+        let partMean = Float(partSum / Double(partArea))
+        var deviation = [Bool](repeating: false, count: grid.count)
+        for idx in part {
+            if abs(grid[idx] - partMean) > studContrast {
+                deviation[idx] = true
+            }
+        }
+        var devVisited = [Bool](repeating: false, count: grid.count)
+        for start in 0..<grid.count where deviation[start] && !devVisited[start] {
+            var cells: [(x: Int, y: Int)] = []
+            var queue = [start]
+            devVisited[start] = true
+            var minX = width, maxX = 0, minY = height, maxY = 0
+            while let idx = queue.popLast() {
+                let x = idx % width, y = idx / width
+                cells.append((x, y))
+                minX = min(minX, x); maxX = max(maxX, x)
+                minY = min(minY, y); maxY = max(maxY, y)
+                for (dx, dy) in [(0, 1), (0, -1), (1, 0), (-1, 0)] {
+                    let nx = x + dx, ny = y + dy
+                    guard nx >= 0, nx < width, ny >= 0, ny < height else { continue }
+                    let n = ny * width + nx
+                    if deviation[n], !devVisited[n] {
+                        devVisited[n] = true
+                        queue.append(n)
+                    }
+                }
+            }
+            guard cells.count >= minArea,
+                  cells.count < partArea / 2,
+                  minX > minPX + margin, maxX < maxPX - margin,
+                  minY > minPY + margin, maxY < maxPY - margin else { continue }
+            let cx = Double(cells.reduce(0) { $0 + $1.x }) / Double(cells.count)
+            let cy = Double(cells.reduce(0) { $0 + $1.y }) / Double(cells.count)
+            features.append(DetectedHole(
+                center: CGPoint(x: cx / Double(width - 1), y: cy / Double(height - 1)),
+                relativeArea: Double(cells.count) / Double(partArea),
+                radius: sqrt(Double(cells.count) / Double.pi) / Double(width - 1),
+                kind: .stud
+            ))
+        }
+
+        return features.sorted { $0.center.x < $1.center.x }
     }
 
     /// 边界周长（4 邻域：成员数×4 − 相邻对数×2，用于圆度）

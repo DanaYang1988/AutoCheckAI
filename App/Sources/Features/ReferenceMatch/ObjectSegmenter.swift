@@ -62,8 +62,8 @@ enum ObjectSegmenter {
         }
         guard ordered.count >= 4 else { return nil }
 
-        // 6. 降采样（上限 256 点）+ 归一化
-        let step = max(1, ordered.count / 256)
+        // 6. 降采样（上限 512 点，描边更贴合）+ 归一化
+        let step = max(1, ordered.count / 512)
         let sampled = stride(from: 0, to: ordered.count, by: step).map { ordered[$0] }
         return sampled.map {
             CGPoint(

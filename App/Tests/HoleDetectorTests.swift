@@ -50,6 +50,9 @@ final class HoleDetectorTests: XCTestCase {
         XCTAssertEqual(holes[0].center.y, 48.0 / 127, accuracy: 2.0 / 127)
         XCTAssertEqual(holes[1].center.x, 76.0 / 127, accuracy: 2.0 / 127)
         XCTAssertEqual(holes[1].center.y, 56.0 / 127, accuracy: 2.0 / 127)
+        // 半径 = sqrt(面积/π)/127，标注比例贴合实际孔大小
+        XCTAssertEqual(holes[0].radius, sqrt(256.0 / Double.pi) / 127, accuracy: 1e-3)
+        XCTAssertEqual(holes[0].kind, .hole)
     }
 
     func testNotchTouchingBorderIsNotHole() {
@@ -70,16 +73,33 @@ final class HoleDetectorTests: XCTestCase {
         XCTAssertTrue(HoleDetector.detect(fromGray: g, width: size, height: size).isEmpty)
     }
 
-    func testElongatedSlitRejectedByCircularity() {
-        // 2×14 长条（面积 28 ≥ 最小面积，但圆度 ≈ 0.34 < 0.35）→ 划痕/纹理误判过滤
+    func testIrregularSlitIsDetectedAsFeature() {
+        // 2×14 长条缺口（不规则形状）——用户要求方孔/椭圆孔/不规则孔都识别，
+        // 圆度过滤已移除，长条特征应被检出
         var g = makeGrid()
         for y in 60..<74 {
             for x in 60..<62 {
                 g[y * size + x] = 220
             }
         }
-        XCTAssertTrue(HoleDetector.detect(fromGray: g, width: size, height: size).isEmpty,
-                      "长条缺口（划痕类）应被圆度过滤")
+        let features = HoleDetector.detect(fromGray: g, width: size, height: size)
+        XCTAssertEqual(features.count, 1, "不规则长条特征应被检出")
+        XCTAssertEqual(features[0].kind, .hole)
+    }
+
+    func testBrightStudDetected() {
+        // 焊接螺柱：零件表面亮色凸台（8×8 亮块，灰度偏离零件均值 > 60）
+        var g = makeGrid()
+        for y in 60..<68 {
+            for x in 60..<68 {
+                g[y * size + x] = 180
+            }
+        }
+        let features = HoleDetector.detect(fromGray: g, width: size, height: size)
+        XCTAssertEqual(features.count, 1, "亮色凸台（螺柱）应被检出")
+        XCTAssertEqual(features[0].kind, .stud)
+        XCTAssertEqual(features[0].center.x, 64.0 / 127, accuracy: 2.0 / 127)
+        XCTAssertEqual(features[0].center.y, 64.0 / 127, accuracy: 2.0 / 127)
     }
 
     func testMinHoleAreaAdjustable() {
