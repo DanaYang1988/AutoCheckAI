@@ -13,12 +13,23 @@ enum HoleDetector {
         var relativeArea: Double
     }
 
-    /// 孔分量最小面积（画布 128×128 下 ≥ 8 像素，滤噪点）
-    static let minHoleArea = 8
+    /// 孔分量最小面积（画布 128×128 下的像素数，默认 12；每零件可调——滤噪点）
+    static let defaultMinHoleArea = 12
+    /// 圆度下限（4πA/P²）：真实孔接近圆形；纹理/阴影/划痕形状不规则被滤除
+    static let minCircularity = 0.35
 
-    /// 从灰度图检测零件上的孔（中心/相对面积，按 x 排序稳定输出）
-    static func detect(fromGray grid: [Float], width: Int, height: Int) -> [DetectedHole] {
-        guard let (objectClass, part) = ObjectSegmenter.objectMask(fromGray: grid, width: width, height: height) else {
+    /// 从灰度图检测零件上的孔（中心/相对面积，按 x 排序稳定输出）。
+    /// minArea：最小孔面积（可调）；thresholdOffset：分割阈值微调（传给分割）
+    static func detect(
+        fromGray grid: [Float],
+        width: Int,
+        height: Int,
+        minArea: Int = defaultMinHoleArea,
+        thresholdOffset: Float = 0
+    ) -> [DetectedHole] {
+        guard let (objectClass, part) = ObjectSegmenter.objectMask(
+            fromGray: grid, width: width, height: height, thresholdOffset: thresholdOffset
+        ) else {
             return []
         }
         let background = objectClass.map { !$0 }
@@ -58,10 +69,15 @@ enum HoleDetector {
                 }
             }
             guard !touchesBorder,
-                  cells.count >= minHoleArea,
+                  cells.count >= minArea,
                   cells.count < partArea / 2,  // 过大 = 不是孔（如零件断裂）
                   minX > minPX + margin, maxX < maxPX - margin,
                   minY > minPY + margin, maxY < maxPY - margin else { continue }
+            // 圆度过滤：真实孔接近圆形；纹理/阴影/划痕/凹槽形状不规则
+            let perimeter = boundaryPerimeter(cells)
+            guard perimeter > 0 else { continue }
+            let circularity = 4 * Double.pi * Double(cells.count) / (Double(perimeter) * Double(perimeter))
+            guard circularity >= minCircularity else { continue }
             let cx = Double(cells.reduce(0) { $0 + $1.x }) / Double(cells.count)
             let cy = Double(cells.reduce(0) { $0 + $1.y }) / Double(cells.count)
             holes.append(DetectedHole(
@@ -70,6 +86,19 @@ enum HoleDetector {
             ))
         }
         return holes.sorted { $0.center.x < $1.center.x }
+    }
+
+    /// 边界周长（4 邻域：成员数×4 − 相邻对数×2，用于圆度）
+    static func boundaryPerimeter(_ cells: [(x: Int, y: Int)]) -> Int {
+        let set = Set(cells.map { $0.y << 16 | $0.x })
+        var adjacentPairs = 0
+        for cell in cells {
+            for (dx, dy) in [(0, 1), (1, 0)] {
+                let nx = cell.x + dx, ny = cell.y + dy
+                if set.contains(ny << 16 | nx) { adjacentPairs += 1 }
+            }
+        }
+        return cells.count * 4 - adjacentPairs * 2
     }
 
     // MARK: - 孔比对（模板 vs 检测）

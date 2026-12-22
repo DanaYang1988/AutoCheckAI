@@ -9,12 +9,12 @@ import Vision
 /// 注意：这是真实算法比对，不是演示脚本——结果页显示相似度数值。
 struct ReferenceMatchService: Sendable {
     /// 从图像提取轮廓点（同步实现）。
-    /// 优先阈值分割描边（Otsu + 最大连通域边界——工业件与背景对比明显时
+    /// 优先自适应阈值分割描边（最大连通域边界——工业件与背景对比明显时
     /// 远比 Vision 轮廓准确，真机"不能准确描边"的修复）；
     /// 分割失败退回 Vision 轮廓（选择器 + 最长子路径兜底）。
-    static func extractContourPoints(from pixelBuffer: CVPixelBuffer) throws -> [CGPoint] {
+    static func extractContourPoints(from pixelBuffer: CVPixelBuffer, thresholdOffset: Float = 0) throws -> [CGPoint] {
         if let grid = ImageDiffEngine.luminanceGrid(from: pixelBuffer, size: 128),
-           let outline = ObjectSegmenter.outline(fromGray: grid, width: 128, height: 128),
+           let outline = ObjectSegmenter.outline(fromGray: grid, width: 128, height: 128, thresholdOffset: thresholdOffset),
            outline.count >= 8 {
             return outline
         }
@@ -76,7 +76,9 @@ struct ReferenceMatchService: Sendable {
         referencePoints: [CGPoint],
         regions: [CGRect] = [],
         thresholdScore: Int = 400,
-        templateHoles: [HoleDetector.DetectedHole] = []
+        templateHoles: [HoleDetector.DetectedHole] = [],
+        holeMinArea: Int = HoleDetector.defaultMinHoleArea,
+        thresholdOffset: Int = 0
     ) -> ReferenceMatchOutcome {
         let contourSimilarity = HuMoments(points: detectionPoints).similarity(to: HuMoments(points: referencePoints))
         let diff = ImageDiffEngine.compare(
@@ -92,7 +94,10 @@ struct ReferenceMatchService: Sendable {
         let score = max(meanScore, diff.peakScore)
 
         // 孔特征主动识别 + 模板比对（协议：开孔未开/多开孔/堵塞）
-        let holeComparison = Self.holeComparison(for: detectionImage, templateHoles: templateHoles)
+        let holeComparison = Self.holeComparison(
+            for: detectionImage, templateHoles: templateHoles,
+            minArea: holeMinArea, thresholdOffset: Float(thresholdOffset)
+        )
 
         var verdict = Self.verdict(score: score, thresholdScore: thresholdScore)
         if holeComparison.hasIssues {
@@ -118,10 +123,12 @@ struct ReferenceMatchService: Sendable {
         )
     }
 
-    /// 孔特征比对（模板孔来自样张；检测孔实时识别）
+    /// 孔特征比对（模板孔来自样张；检测孔实时识别，参数随模板）
     static func holeComparison(
         for detectionImage: UIImage,
-        templateHoles: [HoleDetector.DetectedHole]
+        templateHoles: [HoleDetector.DetectedHole],
+        minArea: Int = HoleDetector.defaultMinHoleArea,
+        thresholdOffset: Float = 0
     ) -> HoleDetector.HoleComparison {
         guard !templateHoles.isEmpty,
               let cg = detectionImage.cgImage,
@@ -129,7 +136,10 @@ struct ReferenceMatchService: Sendable {
               let grid = ImageDiffEngine.luminanceGrid(from: buffer, size: 128) else {
             return HoleDetector.HoleComparison(templateCount: templateHoles.count, detectionCount: 0, issues: [])
         }
-        let detected = HoleDetector.detect(fromGray: grid, width: 128, height: 128)
+        let detected = HoleDetector.detect(
+            fromGray: grid, width: 128, height: 128,
+            minArea: minArea, thresholdOffset: thresholdOffset
+        )
         return HoleDetector.compare(template: templateHoles, detection: detected)
     }
 
@@ -493,6 +503,10 @@ final class ReferenceSampleEntity {
     var thresholdScore: Int = 400
     /// 模板孔特征 JSON（[[x,y,relativeArea]...] 归一化；录样张时自动识别，可重新识别）
     var holesJSON: String = "[]"
+    /// 最小孔面积（画布 128 像素数；每零件可调，降低孔误判）
+    var minHoleArea: Int = HoleDetector.defaultMinHoleArea
+    /// 分割阈值微调（-40~+40；负=更敏感；每零件可调，边缘识别不准时现场调）
+    var thresholdOffset: Int = 0
     var createdAt: Date
 
     init(
@@ -503,6 +517,8 @@ final class ReferenceSampleEntity {
         regionsJSON: String = "[]",
         thresholdScore: Int = 400,
         holesJSON: String = "[]",
+        minHoleArea: Int = HoleDetector.defaultMinHoleArea,
+        thresholdOffset: Int = 0,
         createdAt: Date = Date()
     ) {
         self.sampleID = sampleID
@@ -512,6 +528,8 @@ final class ReferenceSampleEntity {
         self.regionsJSON = regionsJSON
         self.thresholdScore = thresholdScore
         self.holesJSON = holesJSON
+        self.minHoleArea = minHoleArea
+        self.thresholdOffset = thresholdOffset
         self.createdAt = createdAt
     }
 }

@@ -275,12 +275,19 @@ struct ReferenceMatchView: View {
                 errorMessageKey = "error.imageProcessing"
                 return
             }
+            // 检测模式使用该零件模板的分割参数（阈值微调/最小孔面积——边缘与孔
+            // 识别不准时可现场按零件调），录样张用默认参数
+            let templateOffset = mode == .detect ? Float(selectedSample?.thresholdOffset ?? 0) : 0
+            let templateMinHole = mode == .detect ? (selectedSample?.minHoleArea ?? HoleDetector.defaultMinHoleArea) : HoleDetector.defaultMinHoleArea
             // 同步轮廓提取（Vision perform 为同步 API，避免跨 async 边界的 Sendable 问题）
-            let points = try ReferenceMatchService.extractContourPoints(from: pixelBuffer)
+            let points = try ReferenceMatchService.extractContourPoints(from: pixelBuffer, thresholdOffset: templateOffset)
             // 孔特征主动识别（零件区域内被包围的背景连通域 = 孔）
             let holes: [HoleDetector.DetectedHole]
             if let grid = ImageDiffEngine.luminanceGrid(from: pixelBuffer, size: 128) {
-                holes = HoleDetector.detect(fromGray: grid, width: 128, height: 128)
+                holes = HoleDetector.detect(
+                    fromGray: grid, width: 128, height: 128,
+                    minArea: templateMinHole, thresholdOffset: templateOffset
+                )
             } else {
                 holes = []
             }
@@ -366,7 +373,9 @@ struct ReferenceMatchView: View {
             referencePoints: referencePoints,
             regions: ReferenceMatchService.decodeRegions(sample.regionsJSON),
             thresholdScore: sample.thresholdScore,
-            templateHoles: templateHoles
+            templateHoles: templateHoles,
+            holeMinArea: sample.minHoleArea,
+            thresholdOffset: sample.thresholdOffset
         )
         matchResult = MatchOutcome(
             outcome: outcome,

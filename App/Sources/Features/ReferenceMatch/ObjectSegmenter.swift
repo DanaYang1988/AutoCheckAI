@@ -44,12 +44,12 @@ enum ObjectSegmenter {
     }
 
     /// 灰度图（y=0 顶部）→ 最大目标轮廓（归一化左上原点）；无有效目标返回 nil
-    static func outline(fromGray grid: [Float], width: Int, height: Int) -> [CGPoint]? {
+    static func outline(fromGray grid: [Float], width: Int, height: Int, thresholdOffset: Float = 0) -> [CGPoint]? {
         guard width > 2, height > 2, grid.count == width * height else { return nil }
         let total = width * height
 
-        // 1. 目标掩码 + 最大连通域（Otsu 二值化 → 触边类=背景 → 最大连通域）
-        guard let (objectClass, component) = objectMask(fromGray: grid, width: width, height: height) else { return nil }
+        // 1. 目标掩码 + 最大连通域（自适应阈值 → 触边类=背景 → 最大连通域）
+        guard let (objectClass, component) = objectMask(fromGray: grid, width: width, height: height, thresholdOffset: thresholdOffset) else { return nil }
 
         // 5. 轮廓追踪：Moore 8 邻域顺时针绕边界一周（准确沿零件边缘走一圈）
         //    失败退回边界点质心角排序
@@ -111,17 +111,62 @@ enum ObjectSegmenter {
         return boundary
     }
 
+    /// 自适应阈值二值化（局部均值 + 偏移）：光照不均时边缘远比 Otsu 全局阈值准确。
+    /// 积分图加速：window 为局部窗口半径（像素），offset 为阈值偏移
+    /// （负值更敏感——阈值微调滑块语义）。
+    static func adaptiveMask(fromGray grid: [Float], width: Int, height: Int, offset: Float = 0, window: Int = 15) -> [Bool] {
+        guard width > 2, height > 2, grid.count == width * height else { return [] }
+        // 积分图
+        var integral = [Double](repeating: 0, count: (width + 1) * (height + 1))
+        for y in 0..<height {
+            var rowSum = 0.0
+            for x in 0..<width {
+                rowSum += Double(grid[y * width + x])
+                integral[(y + 1) * (width + 1) + x + 1] = integral[y * (width + 1) + x + 1] + rowSum
+            }
+        }
+        var mask = [Bool](repeating: false, count: width * height)
+        for y in 0..<height {
+            for x in 0..<width {
+                let x0 = max(0, x - window), x1 = min(width - 1, x + window)
+                let y0 = max(0, y - window), y1 = min(height - 1, y + window)
+                let area = (x1 - x0 + 1) * (y1 - y0 + 1)
+                let sum = integral[(y1 + 1) * (width + 1) + x1 + 1]
+                    - integral[y0 * (width + 1) + x1 + 1]
+                    - integral[(y1 + 1) * (width + 1) + x0]
+                    + integral[y0 * (width + 1) + x0]
+                let localMean = Float(sum / Double(area))
+                mask[y * width + x] = grid[y * width + x] < localMean + offset
+            }
+        }
+        return mask
+    }
+
     /// 目标掩码 + 最大连通域（供描边与孔检测共用）。
-    /// Otsu 二值化 → 与边缘连通的类视为背景 → 另一类最大连通域。
-    static func objectMask(fromGray grid: [Float], width: Int, height: Int) -> (mask: [Bool], component: Set<Int>)? {
+    /// 优先自适应阈值（边缘准确）；若目标分量面积异常（<1% 或 >90% 画布）回退 Otsu。
+    /// thresholdOffset：阈值微调（负=更敏感，用户可调，每零件独立）。
+    static func objectMask(fromGray grid: [Float], width: Int, height: Int, thresholdOffset: Float = 0) -> (mask: [Bool], component: Set<Int>)? {
         guard width > 2, height > 2, grid.count == width * height else { return nil }
-        let threshold = otsuThreshold(grid)
-        let dark = binarize(grid, threshold: threshold)
-        let darkTouchesBorder = touchesBorder(dark, width: width, height: height)
-        let objectClass = darkTouchesBorder ? dark.map { !$0 } : dark
-        guard let component = largestComponent(objectClass, width: width, height: height),
-              !component.isEmpty else { return nil }
-        return (objectClass, component)
+
+        func resolve(_ dark: [Bool]) -> (mask: [Bool], component: Set<Int>)? {
+            let darkTouchesBorder = touchesBorder(dark, width: width, height: height)
+            let objectClass = darkTouchesBorder ? dark.map { !$0 } : dark
+            guard let component = largestComponent(objectClass, width: width, height: height),
+                  !component.isEmpty else { return nil }
+            return (objectClass, component)
+        }
+
+        // 自适应阈值路径
+        let adaptive = adaptiveMask(fromGray: grid, width: width, height: height, offset: thresholdOffset)
+        if let adaptiveResult = resolve(adaptive) {
+            let ratio = Double(adaptiveResult.component.count) / Double(width * height)
+            if ratio > 0.01, ratio < 0.9 {
+                return adaptiveResult
+            }
+        }
+        // Otsu 兜底
+        let otsuDark = binarize(grid, threshold: otsuThreshold(grid))
+        return resolve(otsuDark)
     }
 
     /// 该类是否接触画布边缘（BFS）

@@ -22,8 +22,14 @@ struct TemplateEditView: View {
     @State private var dragStart: CGPoint?
     @State private var dragCurrent: CGPoint?
     @State private var image: UIImage?
-    /// 孔特征（画布归一化坐标；模板随样张保存，可重新识别）
+    /// 孔特征（画布归一化坐标；模板随样张保存，可重新识别/手动增删）
     @State private var holes: [HoleDetector.DetectedHole] = []
+    /// 分割阈值微调（负=更敏感；边缘识别不准时现场调）
+    @State private var thresholdOffset: Double = 0
+    /// 最小孔面积（降低孔误判）
+    @State private var minHoleArea: Double = Double(HoleDetector.defaultMinHoleArea)
+    /// 添加孔模式：开启后点击照片添加孔
+    @State private var addingHole = false
 
     var body: some View {
         VStack(spacing: 12) {
@@ -83,6 +89,13 @@ struct TemplateEditView: View {
                                     dragCurrent = nil
                                 }
                         )
+                        .simultaneousGesture(
+                            TapGesture()
+                                .onEnded {
+                                    guard addingHole else { return }
+                                    addHole(at: $0.location, in: fitted.size)
+                                }
+                        )
                     }
                 } else {
                     ContentUnavailableView("template.edit.noImage", systemImage: "photo")
@@ -120,17 +133,77 @@ struct TemplateEditView: View {
                 .padding(.horizontal)
             }
 
-            // 孔特征
-            HStack(spacing: 12) {
-                Text("template.edit.holesCount \(holes.count)")
-                    .font(.subheadline.bold())
-                    .foregroundStyle(AppTheme.primaryDark)
-                Button("template.edit.redetectHoles") {
-                    redetectHoles()
+            // 孔特征（自动识别 + 手动增删）
+            VStack(spacing: 8) {
+                HStack(spacing: 12) {
+                    Text("template.edit.holesCount \(holes.count)")
+                        .font(.subheadline.bold())
+                        .foregroundStyle(AppTheme.primaryDark)
+                    Button("template.edit.redetectHoles") {
+                        redetectHoles()
+                    }
+                    .font(.caption.bold())
+                    .buttonStyle(.plain)
+                    .foregroundStyle(AppTheme.primary)
+                    Button(addingHole ? "template.edit.addHoleDone" : "template.edit.addHole") {
+                        addingHole.toggle()
+                    }
+                    .font(.caption.bold())
+                    .buttonStyle(.plain)
+                    .foregroundStyle(addingHole ? AppTheme.ng : AppTheme.primary)
                 }
-                .font(.caption.bold())
-                .buttonStyle(.plain)
-                .foregroundStyle(AppTheme.primary)
+                if addingHole {
+                    Text("template.edit.addHoleHint")
+                        .font(.caption2)
+                        .foregroundStyle(AppTheme.ng)
+                }
+                // 孔列表（可逐孔删除）
+                if !holes.isEmpty {
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: 8) {
+                            ForEach(Array(holes.enumerated()), id: \.offset) { index, _ in
+                                HStack(spacing: 4) {
+                                    Text("template.edit.hole \(index + 1)")
+                                        .font(.caption.bold())
+                                        .foregroundStyle(AppTheme.primaryDark)
+                                    Button {
+                                        holes.remove(at: index)
+                                    } label: {
+                                        Image(systemName: "xmark.circle.fill")
+                                            .foregroundStyle(AppTheme.ng)
+                                    }
+                                    .buttonStyle(.plain)
+                                }
+                                .padding(.horizontal, 10)
+                                .padding(.vertical, 5)
+                                .background(AppTheme.primaryLight, in: Capsule())
+                            }
+                        }
+                        .padding(.horizontal)
+                    }
+                }
+            }
+            .padding(.horizontal)
+
+            // 分割参数（边缘识别不准/孔误判时现场按零件调）
+            HStack(spacing: 8) {
+                Text("template.edit.thresholdOffset")
+                    .font(.caption.bold())
+                    .foregroundStyle(AppTheme.primaryDark)
+                Spacer()
+                Stepper(value: $thresholdOffset, in: -40...40, step: 5) {
+                    Text("\(Int(thresholdOffset))")
+                        .font(.caption.monospacedDigit())
+                }
+                .fixedSize()
+                Text("template.edit.minHoleArea")
+                    .font(.caption.bold())
+                    .foregroundStyle(AppTheme.primaryDark)
+                Stepper(value: $minHoleArea, in: 8...100, step: 4) {
+                    Text("\(Int(minHoleArea))")
+                        .font(.caption.monospacedDigit())
+                }
+                .fixedSize()
             }
             .padding(.horizontal)
 
@@ -181,7 +254,35 @@ struct TemplateEditView: View {
             regions = ReferenceMatchService.decodeRegions(sample.regionsJSON).map { RegionBox(rect: $0) }
             thresholdScore = Double(sample.thresholdScore)
             holes = ReferenceMatchService.decodeHoles(sample.holesJSON)
+            thresholdOffset = Double(sample.thresholdOffset)
+            minHoleArea = Double(sample.minHoleArea)
         }
+    }
+
+    // MARK: - 孔手动增删
+
+    /// 照片坐标 → 画布归一化坐标（正向映射）
+    private func forwardMap(_ p: CGPoint) -> CGPoint {
+        guard let image, let cg = image.cgImage else { return p }
+        let geometry = ImageUtils.letterbox(
+            imageWidth: cg.width, imageHeight: cg.height, targetWidth: 640, targetHeight: 640
+        )
+        return CGPoint(
+            x: max(min((p.x * CGFloat(cg.width) * geometry.scale + geometry.dx) / 640.0, 1), 0),
+            y: max(min((p.y * CGFloat(cg.height) * geometry.scale + geometry.dy) / 640.0, 1), 0)
+        )
+    }
+
+    /// 添加孔：点击位置（fitted 空间）→ 照片归一化 → 画布归一化
+    private func addHole(at location: CGPoint, in size: CGSize) {
+        guard size.width > 0, size.height > 0 else { return }
+        let photoPoint = CGPoint(
+            x: max(min(location.x / size.width, 1), 0),
+            y: max(min(location.y / size.height, 1), 0)
+        )
+        let canvas = forwardMap(photoPoint)
+        holes.append(HoleDetector.DetectedHole(center: canvas, relativeArea: 0.02))
+        addingHole = false
     }
 
     // MARK: - 孔特征重识别
@@ -203,7 +304,10 @@ struct TemplateEditView: View {
               let cg = image.cgImage,
               let buffer = ImageUtils.pixelBuffer(from: cg, width: 640, height: 640),
               let grid = ImageDiffEngine.luminanceGrid(from: buffer, size: 128) else { return }
-        holes = HoleDetector.detect(fromGray: grid, width: 128, height: 128)
+        holes = HoleDetector.detect(
+            fromGray: grid, width: 128, height: 128,
+            minArea: Int(minHoleArea), thresholdOffset: Float(thresholdOffset)
+        )
     }
 
     // MARK: - 坐标
@@ -265,6 +369,8 @@ struct TemplateEditView: View {
         sample.regionsJSON = ReferenceMatchService.encodeRegions(regions.map(\.rect))
         sample.thresholdScore = Int(thresholdScore)
         sample.holesJSON = ReferenceMatchService.encodeHoles(holes)
+        sample.minHoleArea = Int(minHoleArea)
+        sample.thresholdOffset = Int(thresholdOffset)
         try? modelContext.save()
         dismiss()
     }

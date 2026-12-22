@@ -65,9 +65,30 @@ final class HoleDetectorTests: XCTestCase {
     }
 
     func testSpeckIsFiltered() {
-        // 2×2 亮噪点（面积 4 < 8）应被过滤
+        // 2×2 亮噪点（面积 4 < 12）应被过滤
         let g = makeGrid(speck: (60, 60))
         XCTAssertTrue(HoleDetector.detect(fromGray: g, width: size, height: size).isEmpty)
+    }
+
+    func testElongatedSlitRejectedByCircularity() {
+        // 2×14 长条（面积 28 ≥ 最小面积，但圆度 ≈ 0.34 < 0.35）→ 划痕/纹理误判过滤
+        var g = makeGrid()
+        for y in 60..<74 {
+            for x in 60..<62 {
+                g[y * size + x] = 220
+            }
+        }
+        XCTAssertTrue(HoleDetector.detect(fromGray: g, width: size, height: size).isEmpty,
+                      "长条缺口（划痕类）应被圆度过滤")
+    }
+
+    func testMinHoleAreaAdjustable() {
+        // 10×10 孔：默认最小面积 12 → 面积 100 通过 ✓；minArea=200 时被滤除
+        let g = makeGrid(holes: [(50, 50, 10, 10)])
+        let defaultResult = HoleDetector.detect(fromGray: g, width: size, height: size)
+        XCTAssertEqual(defaultResult.count, 1, "100 面积 > 默认 12 应检出")
+        let strictResult = HoleDetector.detect(fromGray: g, width: size, height: size, minArea: 200)
+        XCTAssertTrue(strictResult.isEmpty, "最小孔面积调到 200 后 10×10 孔应被滤除")
     }
 
     // MARK: - 模板比对
