@@ -30,6 +30,8 @@ struct TemplateEditView: View {
     @State private var minHoleArea: Double = Double(HoleDetector.defaultMinHoleArea)
     /// 添加孔模式：开启后点击照片添加孔
     @State private var addingHole = false
+    /// 模板轮廓（画布归一化坐标；叠加显示"描出轮廓"）
+    @State private var outlinePoints: [CGPoint] = []
 
     var body: some View {
         VStack(spacing: 12) {
@@ -198,6 +200,7 @@ struct TemplateEditView: View {
             holes = ReferenceMatchService.decodeHoles(sample.holesJSON)
             thresholdOffset = Double(sample.thresholdOffset)
             minHoleArea = Double(sample.minHoleArea)
+            outlinePoints = ReferenceMatchService.decodePoints(sample.contourPointsJSON)
         }
     }
 
@@ -259,6 +262,18 @@ struct TemplateEditView: View {
         return ZStack {
             Image(uiImage: image)
                 .resizable()
+            // 模板轮廓描边（黄绿多边形——"描出轮廓"）
+            let mapped = outlinePoints.map { unmap($0) }
+            if mapped.count >= 3 {
+                Path { path in
+                    path.move(to: CGPoint(x: mapped[0].x * fitted.width, y: mapped[0].y * fitted.height))
+                    for point in mapped.dropFirst() {
+                        path.addLine(to: CGPoint(x: point.x * fitted.width, y: point.y * fitted.height))
+                    }
+                    path.closeSubpath()
+                }
+                .stroke(AppTheme.review.opacity(0.85), lineWidth: 2.5)
+            }
             ForEach(regions) { box in
                 RoundedRectangle(cornerRadius: 2)
                     .strokeBorder(AppTheme.ok, lineWidth: 2.5)
