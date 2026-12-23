@@ -73,6 +73,44 @@ final class TemplateMatcherTests: XCTestCase {
         XCTAssertLessThan(match!.score, 0.6, "不同图案应低分")
     }
 
+    func testLiveTemplatePatchFromRegion() throws {
+        // 正方形图（无 letterbox 偏移）+ 区域 0.25-0.75 → 画布 32..96 →
+        // 补丁 65 宽被钳制到 64
+        let size = CGSize(width: 100, height: 100)
+        let renderer = UIGraphicsImageRenderer(size: size)
+        let image = renderer.image { ctx in
+            UIColor(white: 0.6, alpha: 1).setFill()
+            ctx.fill(CGRect(origin: .zero, size: size))
+        }
+        let patch = try XCTUnwrap(ReferenceMatchService.liveTemplatePatch(
+            sampleImage: image,
+            regions: [CGRect(x: 0.25, y: 0.25, width: 0.5, height: 0.5)],
+            contourPoints: []
+        ))
+        XCTAssertEqual(patch.width, 64)
+        XCTAssertEqual(patch.height, 64)
+        XCTAssertEqual(patch.patch.count, 64 * 64)
+    }
+
+    func testLiveTemplatePatchFromContourFallback() throws {
+        let size = CGSize(width: 100, height: 100)
+        let renderer = UIGraphicsImageRenderer(size: size)
+        let image = renderer.image { ctx in
+            UIColor(white: 0.6, alpha: 1).setFill()
+            ctx.fill(CGRect(origin: .zero, size: size))
+        }
+        // 轮廓包围盒 0.25-0.75（外扩 10% → 0.225-0.775 → 画布 28.8..99.2 → 71 宽钳制 64）
+        let contour: [CGPoint] = [
+            CGPoint(x: 0.25, y: 0.25), CGPoint(x: 0.75, y: 0.25),
+            CGPoint(x: 0.75, y: 0.75), CGPoint(x: 0.25, y: 0.75)
+        ]
+        let patch = try XCTUnwrap(ReferenceMatchService.liveTemplatePatch(
+            sampleImage: image, regions: [], contourPoints: contour
+        ))
+        XCTAssertEqual(patch.width, 64)
+        XCTAssertEqual(patch.height, 64)
+    }
+
     func testRejectsInvalidSizes() {
         XCTAssertNil(TemplateMatcher.locate(template: [1], templateWidth: 2, templateHeight: 2, in: [1, 2, 3, 4], imageWidth: 2, imageHeight: 2))
         XCTAssertNil(TemplateMatcher.locate(template: [1, 2, 3, 4], templateWidth: 2, templateHeight: 2, in: [1, 2], imageWidth: 2, imageHeight: 1))

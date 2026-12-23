@@ -323,6 +323,59 @@ enum ImageDiffEngine {
         )
     }
 
+    /// 实时追踪模板补丁：框选区域 → 区域并集包围盒补丁；
+    /// 无区域 → 轮廓包围盒（外扩 10%）补丁。返回（补丁, 宽, 高）。
+    /// 背景抗干扰：NCC 图样匹配不受背景杂物影响（用户要求）。
+    static func liveTemplatePatch(
+        sampleImage: UIImage,
+        regions: [CGRect],
+        contourPoints: [CGPoint]
+    ) -> (patch: [Float], width: Int, height: Int)? {
+        guard let cg = sampleImage.cgImage,
+              let buffer = ImageUtils.pixelBuffer(from: cg, width: 640, height: 640),
+              let grid = ImageDiffEngine.luminanceGrid(from: buffer, size: 128) else { return nil }
+
+        let geometry = ImageUtils.letterbox(
+            imageWidth: cg.width, imageHeight: cg.height, targetWidth: 640, targetHeight: 640
+        )
+        func toCanvas(_ p: CGPoint) -> (Double, Double) {
+            ((Double(p.x) * Double(cg.width) * Double(geometry.scale) + Double(geometry.dx)) / 640.0,
+             (Double(p.y) * Double(cg.height) * Double(geometry.scale) + Double(geometry.dy)) / 640.0)
+        }
+
+        var minX = 1.0, minY = 1.0, maxX = 0.0, maxY = 0.0
+        if !regions.isEmpty {
+            for region in regions {
+                let p0 = toCanvas(CGPoint(x: region.minX, y: region.minY))
+                let p1 = toCanvas(CGPoint(x: region.maxX, y: region.maxY))
+                minX = min(minX, p0.0); minY = min(minY, p0.1)
+                maxX = max(maxX, p1.0); maxY = max(maxY, p1.1)
+            }
+        } else if !contourPoints.isEmpty {
+            let xs = contourPoints.map(\.x), ys = contourPoints.map(\.y)
+            minX = Double(xs.min() ?? 0); minY = Double(ys.min() ?? 0)
+            maxX = Double(xs.max() ?? 1); maxY = Double(ys.max() ?? 1)
+            let padX = (maxX - minX) * 0.1, padY = (maxY - minY) * 0.1
+            minX -= padX; minY -= padY; maxX += padX; maxY += padY
+        } else {
+            return nil
+        }
+
+        var gx0 = max(Int(minX * 128), 0), gy0 = max(Int(minY * 128), 0)
+        var gx1 = min(Int(maxX * 128) + 1, 127), gy1 = min(Int(maxY * 128) + 1, 127)
+        var tw = gx1 - gx0 + 1, th = gy1 - gy0 + 1
+        guard tw >= 8, th >= 8 else { return nil }
+        if tw > 64 { gx0 += (tw - 64) / 2; tw = 64 }
+        if th > 64 { gy0 += (th - 64) / 2; th = 64 }
+        var patch = [Float](repeating: 0, count: tw * th)
+        for py in 0..<th {
+            for px in 0..<tw {
+                patch[py * tw + px] = grid[(gy0 + py) * 128 + gx0 + px]
+            }
+        }
+        return (patch, tw, th)
+    }
+
     /// NCC 模板区域匹配路径（框选区域存在时优先）：
     /// 模板区域图样在检测图中滑动搜索定位 → 对齐窗口差异 → 分数/差异区域。
     /// 不受背景杂物干扰（真实照片全局分割不稳定，见 tools/video-analysis/eval_pipeline.py）。

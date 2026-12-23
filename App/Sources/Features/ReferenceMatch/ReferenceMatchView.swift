@@ -26,6 +26,8 @@ struct ReferenceMatchView: View {
     enum LiveStatus { case idle, searching, matched, mismatched }
     @State private var liveStatus: LiveStatus = .idle
     @State private var liveMatchedFrames = 0
+    /// 样张图片缓存（实时 NCC 匹配逐帧用，避免每帧读盘）
+    @State private var sampleImagesCache: [String: UIImage] = [:]
 
     enum Mode { case recordSample, detect }
 
@@ -281,35 +283,58 @@ struct ReferenceMatchView: View {
     /// 连续稳定匹配（约 1 秒）自动拍照进入完整检测管线
     private func handleLiveFrame(_ pixelBuffer: CVPixelBuffer) {
         guard mode == .detect else { return }
-        // 学习匹配：全部样张轮廓逐一比对取最佳（多样张 = 越学越稳）
-        let sampleContours = samplesForSelectedPart.compactMap { sample -> [CGPoint]? in
-            let points = ReferenceMatchService.decodePoints(sample.contourPointsJSON)
-            return points.count >= 8 ? points : nil
+        let partSamples = samplesForSelectedPart
+        guard !partSamples.isEmpty else { return }
+        guard let detGrid = ImageDiffEngine.luminanceGrid(from: pixelBuffer, size: 128) else { return }
+
+        // NCC 模板匹配（背景抗干扰核心）：样张区域图样在画面里滑动搜索，
+        // 不依赖全局分割——背景再乱也不影响"零件对不对"的判断
+        var bestNCC = 0.0
+        for sample in partSamples {
+            guard let image = cachedSampleImage(sample),
+                  let (patch, tw, th) = ReferenceMatchService.liveTemplatePatch(
+                    sampleImage: image,
+                    regions: ReferenceMatchService.decodeRegions(sample.regionsJSON),
+                    contourPoints: ReferenceMatchService.decodePoints(sample.contourPointsJSON)
+                  ),
+                  let match = TemplateMatcher.locate(
+                    template: patch, templateWidth: tw, templateHeight: th,
+                    in: detGrid, imageWidth: 128, imageHeight: 128
+                  ) else { continue }
+            bestNCC = max(bestNCC, match.score)
         }
-        guard !sampleContours.isEmpty else { return }
-        let thresholdOffset = Float(selectedSample?.thresholdOffset ?? 0)
-        guard let grid = ImageDiffEngine.luminanceGrid(from: pixelBuffer, size: 128),
-              let outline = ObjectSegmenter.outline(
-                fromGray: grid, width: 128, height: 128,
-                thresholdOffset: thresholdOffset
-              ),
-              outline.count >= 8 else {
+        guard bestNCC > 0 else {
             liveStatus = .searching
             liveMatchedFrames = 0
             return
         }
-        let similarity = ReferenceMatchService.bestContourSimilarity(contour: outline, against: sampleContours)
-        if similarity >= 0.85 {
+
+        // 存在性判定（仅判断"画面里有没有东西"）：背景颜色模型分割
+        let hasObject = ObjectSegmenter.objectMask(fromGray: detGrid, width: 128, height: 128) != nil
+
+        if bestNCC >= 0.75 {
             liveStatus = .matched
             liveMatchedFrames += 1
             if liveMatchedFrames >= 4 {
                 liveMatchedFrames = 0
                 captureTrigger += 1  // 稳定匹配 → 自动拍照（完整检测+落库）
             }
-        } else {
+        } else if hasObject {
             liveStatus = .mismatched
             liveMatchedFrames = 0
+        } else {
+            liveStatus = .searching
+            liveMatchedFrames = 0
         }
+    }
+
+    /// 样张图片缓存（首次加载后复用）
+    private func cachedSampleImage(_ sample: ReferenceSampleEntity) -> UIImage? {
+        if let cached = sampleImagesCache[sample.sampleID] { return cached }
+        guard let image = UIImage(contentsOfFile: ReferenceSampleStore.shared.url(forRelativePath: sample.imageRelativePath).path)?
+            .normalizedOrientation() else { return nil }
+        sampleImagesCache[sample.sampleID] = image
+        return image
     }
 
     /// 检测模式实时叠加：模板卡片（样张+描边）+ 匹配状态横幅
