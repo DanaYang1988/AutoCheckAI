@@ -22,6 +22,8 @@ struct ReferenceMatchView: View {
     @State private var lastImage: UIImage?
     @State private var showTemplateEditor = false
     @State private var editingSampleID: String?
+    /// 训练检测器（PILOT 试点模型 111/222/333）——真实 AI 定位零件 + 类别判定
+    @State private var detector: CoreMLDetector?
     // 实时追踪状态（检测模式：实时显示模板 + 零件自动追踪匹配）
     enum LiveStatus { case idle, searching, matched, mismatched }
     @State private var liveStatus: LiveStatus = .idle
@@ -148,6 +150,10 @@ struct ReferenceMatchView: View {
             if selectedPartID == nil, let first = parts.first {
                 selectedPartID = first.partIDRaw
             }
+            ensureDetector()
+        }
+        .onChange(of: selectedPartID) {
+            ensureDetector()
         }
         .alert("error.title", isPresented: Binding(
             get: { errorMessageKey != nil },
@@ -283,6 +289,33 @@ struct ReferenceMatchView: View {
     /// 连续稳定匹配（约 1 秒）自动拍照进入完整检测管线
     private func handleLiveFrame(_ pixelBuffer: CVPixelBuffer) {
         guard mode == .detect else { return }
+        // 训练模型路径：真实 AI 定位 + 类别判定（错装立即报错）+ NCC 细判
+        if let det = detector {
+            Task { @MainActor in
+                do {
+                    let result = try await det.detect(in: pixelBuffer)
+                    guard let best = result.instances.max(by: { $0.confidence < $1.confidence }),
+                          best.confidence >= 0.5 else {
+                        liveStatus = .searching
+                        liveMatchedFrames = 0
+                        return
+                    }
+                    if best.className != selectedPartID {
+                        liveStatus = .mismatched
+                        liveMatchedFrames = 0
+                        return
+                    }
+                    handleLiveFrameNCC(pixelBuffer)
+                } catch {
+                    handleLiveFrameNCC(pixelBuffer)
+                }
+            }
+        } else {
+            handleLiveFrameNCC(pixelBuffer)
+        }
+    }
+
+    private func handleLiveFrameNCC(_ pixelBuffer: CVPixelBuffer) {
         let partSamples = samplesForSelectedPart
         guard !partSamples.isEmpty else { return }
         guard let detGrid = ImageDiffEngine.luminanceGrid(from: pixelBuffer, size: 128) else { return }
@@ -325,6 +358,27 @@ struct ReferenceMatchView: View {
         } else {
             liveStatus = .searching
             liveMatchedFrames = 0
+        }
+    }
+
+    // MARK: - 训练检测器（PILOT 试点模型：真实 AI 定位零件 + 类别判定）
+
+    /// 检测器覆盖的零件（试点模型 111/222/333；其余零件走分割路径）
+    private static let detectorPartIDs: Set<String> = ["111", "222", "333"]
+
+    /// 加载训练好的 part-detector（模型在 App 包内，登记于 SwiftData）
+    private func ensureDetector() {
+        guard detector == nil else { return }
+        guard let selectedPartID, Self.detectorPartIDs.contains(selectedPartID) else { return }
+        do {
+            let fetched = try modelContext.fetch(FetchDescriptor<MLModelInfoEntity>())
+            let entities = fetched.map {
+                AIModelRegistration(name: $0.name, version: $0.version, installedAt: $0.installedAt)
+            }
+            let bundle = try ModelRegistry.shared.load(named: AIModelCatalog.detectorName, entities: entities)
+            detector = try CoreMLDetector(bundle: bundle, classNames: ["111", "222", "333", "unknown"])
+        } catch {
+            // 模型不可用/未登记 → 分割路径兜底（诚实降级，不伪造）
         }
     }
 
@@ -531,6 +585,58 @@ struct ReferenceMatchView: View {
     }
 
     private func runDetection(partID: String, imageData: Data, points: [CGPoint]) {
+        guard let detectionImage = UIImage(data: imageData)?.normalizedOrientation() else {
+            errorMessageKey = "error.imageProcessing"
+            return
+        }
+        // 训练模型路径：AI 定位零件 + 类别判定（错装直接 NG）+ 检测框限定比对区域
+        if let det = detector, let cg = detectionImage.cgImage,
+           let buffer = ImageUtils.pixelBuffer(from: cg, width: 640, height: 640) {
+            Task { @MainActor in
+                do {
+                    let result = try await det.detect(in: buffer)
+                    if let best = result.instances.max(by: { $0.confidence < $1.confidence }),
+                       best.confidence >= 0.5 {
+                        if best.className != partID {
+                            // 错装：训练模型类别与所选零件不符 → 直接不合格
+                            matchResult = MatchOutcome(
+                                outcome: ReferenceMatchOutcome(
+                                    score: 1000, similarity: 0, contourSimilarity: 0, imageSimilarity: 0,
+                                    thresholdScore: 400, verdict: .ng, diffRegions: [],
+                                    holeComparison: HoleDetector.HoleComparison(templateCount: 0, detectionCount: 0, issues: [])
+                                ),
+                                detectionPoints: points,
+                                referencePoints: [],
+                                sampleImage: nil,
+                                detectionImage: detectionImage,
+                                templateHoles: []
+                            )
+                            return
+                        }
+                        let geometry = ImageUtils.letterbox(
+                            imageWidth: cg.width, imageHeight: cg.height, targetWidth: 640, targetHeight: 640
+                        )
+                        let box = AIAdapter.unmapBox(
+                            best.box, letterbox: geometry, imageWidth: cg.width, imageHeight: cg.height
+                        )
+                        let region = CGRect(x: box.x, y: box.y, width: box.width, height: box.height)
+                        runDetectionWithoutDetector(partID: partID, imageData: imageData, points: points, overrideRegions: [region])
+                        return
+                    }
+                    runDetectionWithoutDetector(partID: partID, imageData: imageData, points: points)
+                } catch {
+                    runDetectionWithoutDetector(partID: partID, imageData: imageData, points: points)
+                }
+            }
+            return
+        }
+        runDetectionWithoutDetector(partID: partID, imageData: imageData, points: points)
+    }
+
+    /// 无检测器路径（或检测器兜底）：多样张逐一比对取最佳
+    private func runDetectionWithoutDetector(
+        partID: String, imageData: Data, points: [CGPoint], overrideRegions: [CGRect]? = nil
+    ) {
         let partSamples = samples.filter { $0.partIDRaw == partID }
         guard !partSamples.isEmpty else {
             errorMessageKey = "reference.match.noSample"
@@ -553,7 +659,7 @@ struct ReferenceMatchView: View {
                 sampleImage: sampleImage,
                 detectionPoints: points,
                 referencePoints: referencePoints,
-                regions: ReferenceMatchService.decodeRegions(sample.regionsJSON),
+                regions: overrideRegions ?? ReferenceMatchService.decodeRegions(sample.regionsJSON),
                 thresholdScore: sample.thresholdScore,
                 templateHoles: templateHoles,
                 holeMinArea: sample.minHoleArea,
