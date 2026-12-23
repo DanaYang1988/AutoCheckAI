@@ -82,7 +82,7 @@ final class TemplateMatcherTests: XCTestCase {
             UIColor(white: 0.6, alpha: 1).setFill()
             ctx.fill(CGRect(origin: .zero, size: size))
         }
-        let patch = try XCTUnwrap(ReferenceMatchService.liveTemplatePatch(
+        let patch = try XCTUnwrap(ImageDiffEngine.liveTemplatePatch(
             sampleImage: image,
             regions: [CGRect(x: 0.25, y: 0.25, width: 0.5, height: 0.5)],
             contourPoints: []
@@ -104,7 +104,7 @@ final class TemplateMatcherTests: XCTestCase {
             CGPoint(x: 0.25, y: 0.25), CGPoint(x: 0.75, y: 0.25),
             CGPoint(x: 0.75, y: 0.75), CGPoint(x: 0.25, y: 0.75)
         ]
-        let patch = try XCTUnwrap(ReferenceMatchService.liveTemplatePatch(
+        let patch = try XCTUnwrap(ImageDiffEngine.liveTemplatePatch(
             sampleImage: image, regions: [], contourPoints: contour
         ))
         XCTAssertEqual(patch.width, 64)

@@ -292,7 +292,7 @@ struct ReferenceMatchView: View {
         var bestNCC = 0.0
         for sample in partSamples {
             guard let image = cachedSampleImage(sample),
-                  let (patch, tw, th) = ReferenceMatchService.liveTemplatePatch(
+                  let (patch, tw, th) = ImageDiffEngine.liveTemplatePatch(
                     sampleImage: image,
                     regions: ReferenceMatchService.decodeRegions(sample.regionsJSON),
                     contourPoints: ReferenceMatchService.decodePoints(sample.contourPointsJSON)
