@@ -463,12 +463,15 @@ struct ReferenceMatchView: View {
             // 同步轮廓提取（Vision perform 为同步 API，避免跨 async 边界的 Sendable 问题）
             let points = try ReferenceMatchService.extractContourPoints(from: pixelBuffer, thresholdOffset: templateOffset)
             // 孔特征主动识别（零件区域内被包围的背景连通域 = 孔）
+            // + 轮廓多边形过滤：周边不属于零件的东西一律剔除
             let holes: [HoleDetector.DetectedHole]
             if let grid = ImageDiffEngine.luminanceGrid(from: pixelBuffer, size: 128) {
                 holes = HoleDetector.detect(
                     fromGray: grid, width: 128, height: 128,
                     minArea: templateMinHole, thresholdOffset: templateOffset
-                )
+                ).filter {
+                    ReferenceMatchService.pointInPolygon($0.center, polygon: points)
+                }
             } else {
                 holes = []
             }

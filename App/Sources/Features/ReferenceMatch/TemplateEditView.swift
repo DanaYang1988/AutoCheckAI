@@ -275,7 +275,9 @@ struct TemplateEditView: View {
         holes = HoleDetector.detect(
             fromGray: grid, width: 128, height: 128,
             minArea: Int(minHoleArea), thresholdOffset: Float(thresholdOffset)
-        )
+        ).filter {
+            ReferenceMatchService.pointInPolygon($0.center, polygon: outline)
+        }
     }
 
     private func redetectHoles() {
@@ -286,7 +288,9 @@ struct TemplateEditView: View {
         holes = HoleDetector.detect(
             fromGray: grid, width: 128, height: 128,
             minArea: Int(minHoleArea), thresholdOffset: Float(thresholdOffset)
-        )
+        ).filter {
+            ReferenceMatchService.pointInPolygon($0.center, polygon: outlinePoints)
+        }
     }
 
     // MARK: - 画布（拆分子视图，避免超深表达式类型检查超时）

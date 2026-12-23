@@ -103,10 +103,24 @@ struct ReferenceMatchService: Sendable {
         // "被盖住了就七八百判 NG" 的语义——局部强差异必须直接拉高分数）
         let score = max(meanScore, diff.peakScore)
 
-        // 孔特征主动识别 + 模板比对（协议：开孔未开/多开孔/堵塞）
+        // 孔特征主动识别 + 模板比对（协议：开孔未开/多开孔/堵塞）。
+        // 特征过滤多边形（检测画布归一化坐标）——周边不属于零件的东西剔除：
+        // NCC 路径 = 模板轮廓按匹配偏移映射；否则 = 检测分割轮廓
+        let contourFilter: [CGPoint]
+        if let match = diff.nccMatch, let origin = diff.nccPatchOrigin {
+            contourFilter = referencePoints.map { point in
+                CGPoint(
+                    x: (Double(match.x) + (point.x * 128 - Double(origin.x))) / 128.0,
+                    y: (Double(match.y) + (point.y * 128 - Double(origin.y))) / 128.0
+                )
+            }
+        } else {
+            contourFilter = detectionPoints
+        }
         let holeComparison = Self.holeComparison(
             for: detectionImage, templateHoles: templateHoles,
-            minArea: holeMinArea, thresholdOffset: Float(thresholdOffset)
+            minArea: holeMinArea, thresholdOffset: Float(thresholdOffset),
+            contourFilter: contourFilter
         )
 
         var verdict = Self.verdict(score: score, thresholdScore: thresholdScore)
@@ -133,12 +147,15 @@ struct ReferenceMatchService: Sendable {
         )
     }
 
-    /// 孔特征比对（模板孔来自样张；检测孔实时识别，参数随模板）
+    /// 孔特征比对（模板孔来自样张；检测孔实时识别，参数随模板）。
+    /// contourFilter：检测画布归一化多边形——特征必须落在多边形内，
+    /// 周边不属于零件的噪点一律剔除
     static func holeComparison(
         for detectionImage: UIImage,
         templateHoles: [HoleDetector.DetectedHole],
         minArea: Int = HoleDetector.defaultMinHoleArea,
-        thresholdOffset: Float = 0
+        thresholdOffset: Float = 0,
+        contourFilter: [CGPoint] = []
     ) -> HoleDetector.HoleComparison {
         guard !templateHoles.isEmpty,
               let cg = detectionImage.cgImage,
@@ -146,11 +163,30 @@ struct ReferenceMatchService: Sendable {
               let grid = ImageDiffEngine.luminanceGrid(from: buffer, size: 128) else {
             return HoleDetector.HoleComparison(templateCount: templateHoles.count, detectionCount: 0, issues: [])
         }
-        let detected = HoleDetector.detect(
+        var detected = HoleDetector.detect(
             fromGray: grid, width: 128, height: 128,
             minArea: minArea, thresholdOffset: thresholdOffset
         )
+        if contourFilter.count >= 3 {
+            detected = detected.filter { pointInPolygon($0.center, polygon: contourFilter) }
+        }
         return HoleDetector.compare(template: templateHoles, detection: detected)
+    }
+
+    /// 点是否在多边形内（射线法）——特征标注限定在零件轮廓内，
+    /// 周边不属于零件的东西一律剔除（用户："周边不是该零件的东西要去掉"）
+    static func pointInPolygon(_ point: CGPoint, polygon: [CGPoint]) -> Bool {
+        guard polygon.count >= 3 else { return false }
+        var inside = false
+        var j = polygon.count - 1
+        for i in 0..<polygon.count {
+            let pi = polygon[i], pj = polygon[j]
+            let intersects = (pi.y > point.y) != (pj.y > point.y)
+                && point.x < (pj.x - pi.x) * (point.y - pi.y) / (pj.y - pi.y) + pi.x
+            if intersects { inside.toggle() }
+            j = i
+        }
+        return inside
     }
 
     /// 学习匹配：轮廓对全部样张轮廓取最大 Hu 相似度（多样张学习——
@@ -249,6 +285,9 @@ enum ImageDiffEngine {
         var regions: [CGRect]
         /// 最强差异块分（0-1000）：最强块均值 /2 ×1000，上限 1000；无显著块为 0
         var peakScore: Double
+        /// NCC 匹配信息（画布 128 网格坐标；nil = 非 NCC 路径）
+        var nccMatch: (x: Int, y: Int)?
+        var nccPatchOrigin: (x: Int, y: Int)?
     }
 
     /// 灰度亮度矩阵（BGRA 缓冲 → 128×128 亮度，y=0 在顶部）
@@ -480,7 +519,10 @@ enum ImageDiffEngine {
                 regions_out.append(unmap(canvasRect, geometry: detGeometry, imageWidth: detCG.width, imageHeight: detCG.height))
             }
         }
-        return DiffResult(similarity: similarity, regions: regions_out, peakScore: peakScore)
+        return DiffResult(
+            similarity: similarity, regions: regions_out, peakScore: peakScore,
+            nccMatch: (match.x, match.y), nccPatchOrigin: (gridX0, gridY0)
+        )
     }
 
     /// 画布归一化矩形 → 原图归一化（与块标注同约定）
@@ -508,7 +550,7 @@ enum ImageDiffEngine {
               let refGrid = luminanceGrid(from: sampleBuffer),
               let detBBox = bbox(of: detectionPoints),
               let refBBox = bbox(of: referencePoints) else {
-            return DiffResult(similarity: 0, regions: [], peakScore: 0)
+            return DiffResult(similarity: 0, regions: [], peakScore: 0, nccMatch: nil, nccPatchOrigin: nil)
         }
 
         let detCrop = normalize(alignCrop(detGrid, bbox: detBBox))
@@ -606,7 +648,7 @@ enum ImageDiffEngine {
                 width: max(min(pw, 1), 0), height: max(min(ph, 1), 0)
             )
         }
-        return DiffResult(similarity: similarity, regions: merged.prefix(4).map(unmap), peakScore: peakScore)
+        return DiffResult(similarity: similarity, regions: merged.prefix(4).map(unmap), peakScore: peakScore, nccMatch: nil, nccPatchOrigin: nil)
     }
 
     /// 相邻块合并（8 邻域），避免同一差异拆成多个标注框

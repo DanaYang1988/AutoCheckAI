@@ -111,6 +111,18 @@ final class TemplateMatcherTests: XCTestCase {
         XCTAssertEqual(patch.height, 64)
     }
 
+    func testPointInPolygon() {
+        let square: [CGPoint] = [
+            CGPoint(x: 0.2, y: 0.2), CGPoint(x: 0.8, y: 0.2),
+            CGPoint(x: 0.8, y: 0.8), CGPoint(x: 0.2, y: 0.8)
+        ]
+        XCTAssertTrue(ReferenceMatchService.pointInPolygon(CGPoint(x: 0.5, y: 0.5), polygon: square), "内部点应在多边形内")
+        XCTAssertTrue(ReferenceMatchService.pointInPolygon(CGPoint(x: 0.21, y: 0.79), polygon: square))
+        XCTAssertFalse(ReferenceMatchService.pointInPolygon(CGPoint(x: 0.9, y: 0.5), polygon: square), "外部点应被剔除")
+        XCTAssertFalse(ReferenceMatchService.pointInPolygon(CGPoint(x: 0.5, y: 0.9), polygon: square))
+        XCTAssertFalse(ReferenceMatchService.pointInPolygon(CGPoint(x: 0.5, y: 0.5), polygon: []), "空多边形不包含任何点")
+    }
+
     func testRejectsInvalidSizes() {
         XCTAssertNil(TemplateMatcher.locate(template: [1], templateWidth: 2, templateHeight: 2, in: [1, 2, 3, 4], imageWidth: 2, imageHeight: 2))
         XCTAssertNil(TemplateMatcher.locate(template: [1, 2, 3, 4], templateWidth: 2, templateHeight: 2, in: [1, 2], imageWidth: 2, imageHeight: 1))
