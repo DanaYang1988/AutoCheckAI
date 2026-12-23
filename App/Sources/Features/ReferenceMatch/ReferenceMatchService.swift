@@ -16,7 +16,7 @@ struct ReferenceMatchService: Sendable {
         if let grid = ImageDiffEngine.luminanceGrid(from: pixelBuffer, size: 128),
            let outline = ObjectSegmenter.outline(fromGray: grid, width: 128, height: 128, thresholdOffset: thresholdOffset),
            outline.count >= 8 {
-            return outline
+            return smoothOutline(outline)
         }
 
         let request = VNDetectContoursRequest()
@@ -171,6 +171,26 @@ struct ReferenceMatchService: Sendable {
             detected = detected.filter { pointInPolygon($0.center, polygon: contourFilter) }
         }
         return HoleDetector.compare(template: templateHoles, detection: detected)
+    }
+
+    /// 轮廓平滑（Chaikin 角切割，2 轮）——描边消除栅格锯齿更贴合零件
+    static func smoothOutline(_ points: [CGPoint], iterations: Int = 2) -> [CGPoint] {
+        guard points.count >= 4 else { return points }
+        var current = points
+        for _ in 0..<iterations {
+            var smoothed: [CGPoint] = []
+            let n = current.count
+            for i in 0..<n {
+                let p0 = current[i]
+                let p1 = current[(i + 1) % n]
+                smoothed.append(CGPoint(x: p0.x * 0.75 + p1.x * 0.25, y: p0.y * 0.75 + p1.y * 0.25))
+                smoothed.append(CGPoint(x: p0.x * 0.25 + p1.x * 0.75, y: p0.y * 0.25 + p1.y * 0.75))
+            }
+            current = smoothed
+        }
+        // 均匀降采样到 ≤ 256 点
+        let step = max(1, current.count / 256)
+        return stride(from: 0, to: current.count, by: step).map { current[$0] }
     }
 
     /// 点是否在多边形内（射线法）——特征标注限定在零件轮廓内，

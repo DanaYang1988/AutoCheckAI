@@ -111,6 +111,24 @@ final class TemplateMatcherTests: XCTestCase {
         XCTAssertEqual(patch.height, 64)
     }
 
+    func testSmoothOutlineKeepsShape() {
+        let square: [CGPoint] = [
+            CGPoint(x: 0.2, y: 0.2), CGPoint(x: 0.8, y: 0.2),
+            CGPoint(x: 0.8, y: 0.8), CGPoint(x: 0.2, y: 0.8)
+        ]
+        let smoothed = ReferenceMatchService.smoothOutline(square)
+        XCTAssertLessThanOrEqual(smoothed.count, 256, "平滑后应降采样")
+        XCTAssertGreaterThan(smoothed.count, 4)
+        let xs = smoothed.map(\.x), ys = smoothed.map(\.y)
+        // 平滑向内收缩（Chaikin 特性），外接框应仍在原框内且不塌缩
+        XCTAssertGreaterThan(xs.min()!, 0.15)
+        XCTAssertLessThan(xs.max()!, 0.85)
+        XCTAssertGreaterThan(ys.min()!, 0.15)
+        XCTAssertLessThan(ys.max()!, 0.85)
+        // 短点不平滑
+        XCTAssertEqual(ReferenceMatchService.smoothOutline([CGPoint(x: 0, y: 0)]).count, 1)
+    }
+
     func testPointInPolygon() {
         let square: [CGPoint] = [
             CGPoint(x: 0.2, y: 0.2), CGPoint(x: 0.8, y: 0.2),

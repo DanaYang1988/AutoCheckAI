@@ -271,7 +271,7 @@ struct TemplateEditView: View {
                 thresholdOffset: Float(thresholdOffset)
               ),
               outline.count >= 8 else { return }
-        outlinePoints = outline
+        outlinePoints = ReferenceMatchService.smoothOutline(outline)
         holes = HoleDetector.detect(
             fromGray: grid, width: 128, height: 128,
             minArea: Int(minHoleArea), thresholdOffset: Float(thresholdOffset)
