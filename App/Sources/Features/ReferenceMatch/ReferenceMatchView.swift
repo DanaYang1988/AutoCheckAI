@@ -554,22 +554,13 @@ struct ReferenceMatchView: View {
             modelContext.insert(entity)
             try modelContext.save()
             errorMessageKey = nil
+            // 录样张不显示结果面板（结果面板是检测模式的比对结果页）——
+            // 真机"拍完一张看不到相机画面"根因：resultPanel 占据整屏把相机区挤没，
+            // 录完应直接回相机视图准备下一个模板录入
+            matchResult = nil
             // 参考设备工作流：录完样张直接进入新样张的模板编辑（框选区域+阈值+孔）
             editingSampleID = entity.sampleID
             showTemplateEditor = true
-            let image = UIImage(data: imageData)?.normalizedOrientation()
-            matchResult = MatchOutcome(
-                outcome: ReferenceMatchOutcome(
-                    score: 0, similarity: 1.0, contourSimilarity: 1.0, imageSimilarity: 1.0,
-                    thresholdScore: 400, verdict: .ok, diffRegions: [],
-                    holeComparison: HoleDetector.HoleComparison(templateCount: holes.count, detectionCount: holes.count, issues: [])
-                ),
-                detectionPoints: points,
-                referencePoints: points,
-                sampleImage: image,
-                detectionImage: image,
-                templateHoles: holes
-            )
         } catch {
             errorMessageKey = "error.saveFailed"
         }
