@@ -669,7 +669,7 @@ struct ReferenceMatchView: View {
         let fused = ReferenceMatchService.fuse(results: results)
         var outcome = fused.outcome
         // 3) 模板孔并集（某张漏检的孔由其他样张补上）+ 一次融合孔比对
-        let mergedHoles = HoleDetector.merge(templateSets: sampleInfos.map(\.holes))
+        let mergedHoles = HoleDetector.merge(templateSets: sampleInfos.map { $0.holes })
         let fusedHoleComparison = ReferenceMatchService.holeComparison(
             for: detectionImage,
             templateHoles: mergedHoles,
