@@ -216,6 +216,52 @@ struct ReferenceMatchService: Sendable {
         return sampleContours.map { detection.similarity(to: HuMoments(points: $0)) }.max() ?? 0
     }
 
+    /// 多张样张融合计算（用户要求"融合计算"，替代逐张取最佳）：
+    /// 差异分/轮廓相似度/图像相似度按权重加权平均，权重 = 相似度²——
+    /// 最像的样张主导；真实缺陷（缺件/多件）让所有样张分数都高，
+    /// 融合后仍 NG；单张角度/光照不匹配被低权重稀释。
+    /// 差异区域取"加权分数最高"的样张（最可疑位置）；
+    /// 判定阈值取各样张阈值最大值（保守，不因某张阈值低而漏判）。
+    static func fuse(
+        results: [(outcome: ReferenceMatchOutcome, thresholdScore: Int)]
+    ) -> (outcome: ReferenceMatchOutcome, worstIndex: Int) {
+        guard !results.isEmpty else {
+            return (ReferenceMatchOutcome(
+                score: 0, similarity: 1.0, contourSimilarity: 1.0, imageSimilarity: 1.0,
+                thresholdScore: 400, verdict: .ok, diffRegions: [],
+                holeComparison: HoleDetector.HoleComparison(templateCount: 0, detectionCount: 0, issues: [])
+            ), 0)
+        }
+        let sims = results.map { max($0.outcome.similarity, 0.05) }
+        let weights = sims.map { $0 * $0 }
+        let weightSum = weights.reduce(0, +)
+        func weightedAverage(_ value: (ReferenceMatchOutcome) -> Double) -> Double {
+            results.enumerated().reduce(0.0) { acc, pair in
+                acc + value(pair.element.outcome) * weights[pair.offset]
+            } / weightSum
+        }
+        let score = weightedAverage { $0.score }
+        let contourSimilarity = weightedAverage { $0.contourSimilarity }
+        let imageSimilarity = weightedAverage { $0.imageSimilarity }
+        let thresholdScore = results.map(\.thresholdScore).max() ?? 400
+        let verdict = verdict(score: score, thresholdScore: thresholdScore)
+        // 最可疑样张：权重 × 分数最大
+        let worstIndex = results.indices.max { a, b in
+            weights[a] * results[a].outcome.score < weights[b] * results[b].outcome.score
+        } ?? 0
+        let worst = results[worstIndex].outcome
+        return (ReferenceMatchOutcome(
+            score: score,
+            similarity: max(0, 1 - score / 1000),
+            contourSimilarity: contourSimilarity,
+            imageSimilarity: imageSimilarity,
+            thresholdScore: thresholdScore,
+            verdict: verdict,
+            diffRegions: worst.diffRegions,
+            holeComparison: HoleDetector.HoleComparison(templateCount: 0, detectionCount: 0, issues: [])
+        ), worstIndex)
+    }
+
     /// 差异分判定（明确规则：≥阈值 NG，≥0.6×阈值 复核，否则 OK）
     static func verdict(score: Double, thresholdScore: Int) -> ReferenceMatchVerdict {
         let threshold = Double(thresholdScore)

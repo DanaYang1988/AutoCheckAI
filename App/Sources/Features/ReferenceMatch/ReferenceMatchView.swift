@@ -624,7 +624,8 @@ struct ReferenceMatchView: View {
         runDetectionWithoutDetector(partID: partID, imageData: imageData, points: points)
     }
 
-    /// 无检测器路径（或检测器兜底）：多样张逐一比对取最佳
+    /// 无检测器路径（或检测器兜底）：多张样张融合计算
+    /// （用户要求"融合计算"：加权平均差异分 + 模板孔并集 + 一次融合孔比对）
     private func runDetectionWithoutDetector(
         partID: String, imageData: Data, points: [CGPoint], overrideRegions: [CGRect]? = nil
     ) {
@@ -637,8 +638,9 @@ struct ReferenceMatchView: View {
             errorMessageKey = "error.imageProcessing"
             return
         }
-        // 多张样张：逐一比对取差异分最低者（最佳匹配）
-        var best: (outcome: ReferenceMatchOutcome, referencePoints: [CGPoint], sampleImage: UIImage, templateHoles: [HoleDetector.DetectedHole])?
+        // 1) 逐样张比对（孔比对留到最后融合做一次——templateHoles 传空跳过）
+        var results: [(outcome: ReferenceMatchOutcome, thresholdScore: Int)] = []
+        var sampleInfos: [(referencePoints: [CGPoint], image: UIImage, holes: [HoleDetector.DetectedHole], minHoleArea: Int, thresholdOffset: Int)] = []
         for sample in partSamples {
             let referencePoints = ReferenceMatchService.decodePoints(sample.contourPointsJSON)
             guard referencePoints.count >= 3 else { continue }
@@ -652,25 +654,47 @@ struct ReferenceMatchView: View {
                 referencePoints: referencePoints,
                 regions: overrideRegions ?? ReferenceMatchService.decodeRegions(sample.regionsJSON),
                 thresholdScore: sample.thresholdScore,
-                templateHoles: templateHoles,
+                templateHoles: [],  // 孔比对在融合后统一做
                 holeMinArea: sample.minHoleArea,
                 thresholdOffset: sample.thresholdOffset
             )
-            if best == nil || outcome.score < best!.outcome.score {
-                best = (outcome, referencePoints, sampleImage, templateHoles)
-            }
+            results.append((outcome, sample.thresholdScore))
+            sampleInfos.append((referencePoints, sampleImage, templateHoles, sample.minHoleArea, sample.thresholdOffset))
         }
-        guard let best else {
+        guard !results.isEmpty else {
             errorMessageKey = "reference.match.noContour"
             return
         }
+        // 2) 融合：加权平均分 + 判定；差异区域取最可疑样张
+        let fused = ReferenceMatchService.fuse(results: results)
+        var outcome = fused.outcome
+        // 3) 模板孔并集（某张漏检的孔由其他样张补上）+ 一次融合孔比对
+        let mergedHoles = HoleDetector.merge(templateSets: sampleInfos.map(\.holes))
+        let fusedHoleComparison = ReferenceMatchService.holeComparison(
+            for: detectionImage,
+            templateHoles: mergedHoles,
+            minArea: sampleInfos[fused.worstIndex].minHoleArea,
+            thresholdOffset: Float(sampleInfos[fused.worstIndex].thresholdOffset),
+            contourFilter: points
+        )
+        outcome.holeComparison = fusedHoleComparison
+        // 4) 孔缺陷独立于分数强制降级（缺孔/多孔/堵孔 → NG，仅偏移 → 至少复核）
+        if fusedHoleComparison.hasIssues {
+            let hasSevere = fusedHoleComparison.issues.contains { issue in
+                switch issue {
+                case .missing, .extra, .blocked: return true
+                case .offset: return false
+                }
+            }
+            outcome.verdict = hasSevere ? .ng : (outcome.verdict == .ng ? .ng : .review)
+        }
         matchResult = MatchOutcome(
-            outcome: best.outcome,
+            outcome: outcome,
             detectionPoints: points,
-            referencePoints: best.referencePoints,
-            sampleImage: best.sampleImage,
+            referencePoints: sampleInfos[fused.worstIndex].referencePoints,
+            sampleImage: sampleInfos[fused.worstIndex].image,
             detectionImage: detectionImage,
-            templateHoles: best.templateHoles
+            templateHoles: mergedHoles
         )
     }
 

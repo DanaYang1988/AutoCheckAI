@@ -238,6 +238,26 @@ enum HoleDetector {
             + splitStudCells(halfB, minArea: minArea, depth: depth + 1)
     }
 
+    /// 模板孔并集（多张样张融合计算）：位置容差内视为同一个孔
+    /// （保留面积大者——标注更完整），某张样张漏检的孔由其他样张补上
+    static func merge(templateSets: [[DetectedHole]], tolerance: Double = matchTolerance) -> [DetectedHole] {
+        var clusters: [[DetectedHole]] = []
+        for set in templateSets {
+            for hole in set {
+                if let index = clusters.firstIndex(where: { cluster in
+                    cluster.contains { hypot($0.center.x - hole.center.x, $0.center.y - hole.center.y) <= tolerance }
+                }) {
+                    clusters[index].append(hole)
+                } else {
+                    clusters.append([hole])
+                }
+            }
+        }
+        return clusters.map { cluster in
+            cluster.max { $0.relativeArea < $1.relativeArea } ?? cluster[0]
+        }
+    }
+
     /// 边界周长（4 邻域：成员数×4 − 相邻对数×2，用于圆度）
     static func boundaryPerimeter(_ cells: [(x: Int, y: Int)]) -> Int {
         let set = Set(cells.map { $0.y << 16 | $0.x })
