@@ -216,9 +216,13 @@ def detect_features_v2(g: np.ndarray, comp: set, min_area=2, contrast=None):
             if x < 2 or x >= w - 2 or y < 2 or y >= h - 2]
     bg_mean = float(np.mean(ring)) if ring else 0.0
     gap = abs(part_mean - bg_mean)
-    if contrast is None:
-        contrast = max(18.0, 0.30 * gap)
-    tiny_contrast = max(contrast, 0.5 * gap)  # 微小特征（<8px）需要更高对比
+    # 真机"零件上没有孔不要硬标"：被包围的异色斑 ≠ 孔——
+    # 通孔必须露出背景色（|特征均值−背景均值| < 30），且对比度达到
+    # 零件背景分离度的 60%（真孔几乎全露出背景，纹理斑只偏一半）；
+    # 非背景色斑只有强凸起（对比>60 且面积≥8）才按螺柱标注。
+    # 真孔太小被滤？模板编辑里把每零件 minHoleArea 调小重新识别即可
+    # （宁可漏标，不可硬标——用户可手动补，误标只能手动删）
+    hole_contrast = max(20.0, 0.60 * gap)
     max_area = max(part_area * 5 // 100, min_area * 4)  # 特征面积上限 = 零件 5%
 
     features = []  # (area, mean, kind, cells, bbox)
@@ -246,10 +250,17 @@ def detect_features_v2(g: np.ndarray, comp: set, min_area=2, contrast=None):
             if touches or len(cells) < min_area or len(cells) >= max_area:
                 continue
             feat_mean = float(np.mean([g[c] for c in cells]))
-            need = tiny_contrast if len(cells) < 8 else contrast
-            if abs(feat_mean - part_mean) < need:
-                continue
-            kind = "hole" if abs(feat_mean - bg_mean) < 50 else "stud"
+            is_bg_colored = abs(feat_mean - bg_mean) < 30
+            if is_bg_colored:
+                # 通孔候选：颜色≈背景，对比度≥零件背景分离度的 40%
+                if abs(feat_mean - part_mean) < hole_contrast:
+                    continue
+                kind = "hole"
+            else:
+                # 非背景色被包围斑：只有强凸起（对比>60 且面积≥8）按螺柱
+                if abs(feat_mean - part_mean) <= 60 or len(cells) < 8:
+                    continue
+                kind = "stud"
             features.append((len(cells), feat_mean, kind, cells, minY, minX, maxY, maxX))
 
     # 螺柱粘连递归对半拆分（最长 2 层）：长宽比 > 1.8 沿长轴对半，

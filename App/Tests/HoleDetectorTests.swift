@@ -68,32 +68,48 @@ final class HoleDetectorTests: XCTestCase {
     }
 
     func testSpeckIsFiltered() {
-        // 单像素亮噪点（面积 1 < 最小 4）应被过滤
+        // 单像素亮噪点（面积 1 < 最小 6）应被过滤
         var g = makeGrid()
         g[60 * size + 60] = 220
         XCTAssertTrue(HoleDetector.detect(fromGray: g, width: size, height: size).isEmpty)
     }
 
     func testLowContrastTextureIsFiltered() {
-        // 3×3 低对比斑块（灰度 70 vs 零件 40，对比 30 < 40）→ 纹理噪点过滤
-        // （真机"222 旁边噪点太多"的根因：小面积过滤放宽后纹理斑混入）
+        // 3×3 低对比斑块（灰度 70，非背景色 → 螺柱路径，对比 30 ≤ 60）→ 过滤
+        // （真机"222 旁边噪点太多 / 零件上没有孔不要硬标"的根因）
         var g = makeGrid()
         for y in 60..<63 {
             for x in 60..<63 { g[y * size + x] = 70 }
         }
         XCTAssertTrue(HoleDetector.detect(fromGray: g, width: size, height: size).isEmpty,
-                      "低对比纹理斑应被对比度过滤")
+                      "低对比纹理斑应被过滤")
     }
 
-    func testTinyFeaturesAreDetected() {
-        // 用户要求：不管多小的特征都单独标注——两个 2×2 小特征（面积 4 ≥ 最小 4）都检出
+    func testTexturedPartHasNoFakeHoles() {
+        // 零件表面撒多块纹理斑（非背景色、对比不足）→ 一律不标——
+        // 真机"零件上没有孔不要硬标"
+        var g = makeGrid()
+        for (y0, x0) in [(30, 30), (50, 40), (70, 80), (90, 35), (40, 90)] {
+            for y in y0..<(y0 + 3) {
+                for x in x0..<(x0 + 3) { g[y * size + x] = 75 }
+            }
+        }
+        XCTAssertTrue(HoleDetector.detect(fromGray: g, width: size, height: size).isEmpty,
+                      "纹理斑不是孔也不是螺柱，不应硬标")
+    }
+
+    func testTinyFeaturesDetectedWhenMinAreaLowered() {
+        // 极小特征：默认最小面积 6 会滤掉 2×2；把该零件 minHoleArea 调到 2
+        // 重新识别即可检出（宁可漏标，用户可手动补——误标只能手动删）
         var g = makeGrid()
         for y in 40..<42 {
             for x in 40..<42 { g[y * size + x] = 220 }
             for x in 80..<82 { g[y * size + x] = 220 }
         }
-        let features = HoleDetector.detect(fromGray: g, width: size, height: size)
-        XCTAssertEqual(features.count, 2, "2×2 小特征应单独标注")
+        XCTAssertTrue(HoleDetector.detect(fromGray: g, width: size, height: size).isEmpty,
+                      "默认门槛下 2×2 特征不标（防硬标）")
+        let features = HoleDetector.detect(fromGray: g, width: size, height: size, minArea: 2)
+        XCTAssertEqual(features.count, 2, "minHoleArea 调小后 2×2 小特征检出")
         XCTAssertEqual(features[0].center.x, 41.0 / 127, accuracy: 2.0 / 127)
         XCTAssertEqual(features[1].center.x, 81.0 / 127, accuracy: 2.0 / 127)
     }
@@ -145,10 +161,10 @@ final class HoleDetectorTests: XCTestCase {
     }
 
     func testMinHoleAreaAdjustable() {
-        // 10×10 孔：默认最小面积 2 → 面积 100 通过 ✓；minArea=200 时被滤除
+        // 10×10 孔：默认最小面积 6 → 面积 100 通过 ✓；minArea=200 时被滤除
         let g = makeGrid(holes: [(50, 50, 10, 10)])
         let defaultResult = HoleDetector.detect(fromGray: g, width: size, height: size)
-        XCTAssertEqual(defaultResult.count, 1, "100 面积 > 默认 2 应检出")
+        XCTAssertEqual(defaultResult.count, 1, "100 面积 > 默认 6 应检出")
         let strictResult = HoleDetector.detect(fromGray: g, width: size, height: size, minArea: 200)
         XCTAssertTrue(strictResult.isEmpty, "最小孔面积调到 200 后 10×10 孔应被滤除")
     }
@@ -175,30 +191,36 @@ final class HoleDetectorTests: XCTestCase {
     }
 
     func testLowContrastHoleOnSimilarBackgroundDetected() {
-        // 深零件 + 深背景（分离度小）：孔对比 35 < 旧固定门槛 40 会被漏掉；
-        // 自适应门槛 floor=18 应检出（真机"孔标注不好/feature 0/0"根因）
+        // 深零件 + 深背景（分离度小 60）：孔须露背景色且对比 ≥ max(20, 0.7×60)=42
         var g = [Float](repeating: 120, count: size * size)   // 中灰背景
         for y in 20..<108 {                                    // 深灰零件
             for x in 20..<108 { g[y * size + x] = 60 }
         }
-        for y in 50..<62 {                                     // 孔（对比 35）
-            for x in 50..<62 { g[y * size + x] = 95 }
+        for y in 50..<62 {                                     // 孔（对比 50 ≥ 42）
+            for x in 50..<62 { g[y * size + x] = 110 }
         }
         let features = HoleDetector.detect(fromGray: g, width: size, height: size)
-        XCTAssertEqual(features.count, 1, "低对比真实孔（35 ≥ 自适应 18）应检出")
+        XCTAssertEqual(features.count, 1, "露背景色的通孔应检出")
         XCTAssertEqual(features[0].kind, .hole)
+        // 半对比孔（对比 35 < 42）不标——宁可漏标不可硬标
+        var g2 = g
+        for y in 50..<62 {
+            for x in 50..<62 { g2[y * size + x] = 95 }
+        }
+        XCTAssertTrue(HoleDetector.detect(fromGray: g2, width: size, height: size).isEmpty,
+                      "半对比斑不是通孔，不应硬标")
     }
 
-    func testTinyFeatureNeedsHighContrast() {
-        // 2×2 微小特征：低对比噪点（对比 30）应被滤除；高对比真实小孔应检出
-        // （微小特征对比要求 = max(floor, 0.5×零件背景分离度)，纹理噪点达不到）
+    func testMinHoleAreaLoweredFindsTinyRealHoles() {
+        // minHoleArea=2 时：2×2 低对比噪点（非背景色→螺柱路径→对比 30 不达标）
+        // 仍滤除；2×2 高对比通孔（露背景色）检出
         var g = makeGrid()
         for y in 40..<42 {
-            for x in 40..<42 { g[y * size + x] = 70 }   // 对比 30 噪点
-            for x in 80..<82 { g[y * size + x] = 220 }  // 对比 180 真实小孔
+            for x in 40..<42 { g[y * size + x] = 70 }   // 非背景色噪点
+            for x in 80..<82 { g[y * size + x] = 220 }  // 通孔
         }
-        let features = HoleDetector.detect(fromGray: g, width: size, height: size)
-        XCTAssertEqual(features.count, 1, "低对比微小噪点应滤除，高对比小孔检出")
+        let features = HoleDetector.detect(fromGray: g, width: size, height: size, minArea: 2)
+        XCTAssertEqual(features.count, 1, "噪点滤除，真实小孔检出")
         XCTAssertEqual(features[0].center.x, 81.0 / 127, accuracy: 2.0 / 127)
     }
 

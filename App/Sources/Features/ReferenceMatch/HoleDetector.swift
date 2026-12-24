@@ -29,16 +29,17 @@ enum HoleDetector {
         }
     }
 
-    /// 孔分量最小面积（画布 128×128 下的像素数，默认 2；每零件可调——
-    /// 用户要求"不管多小的特征都单独标注"；5mm 小孔在 128 画布上只有 ~2px，
-    /// 4 会把真实小孔滤掉。噪点靠对比度门槛 + 轮廓多边形过滤兜底）
-    static let defaultMinHoleArea = 2
+    /// 孔分量最小面积（画布 128×128 下的像素数，默认 6；每零件可调——
+    /// 真机"零件上没有孔不要硬标"：3×3 以下的多半是纹理噪点；
+    /// 真有极小孔时在模板编辑里把该零件 minHoleArea 调小重新识别即可）
+    static let defaultMinHoleArea = 6
     /// 螺柱对比阈值：|像素 − 零件均值| 超过该值视为凸台特征（顶面反光/底部阴影）
     static let studContrast: Float = 60
-    /// 特征对比度基础下限：|特征均值 − 零件均值| ≥ 18 才算特征（兜底值；
-    /// 实际阈值自适应 = max(18, 0.30×|零件均值−背景均值|)——
-    /// 真实孔对比度接近"零件与背景分离度"，纹理噪点远小于它）
-    static let minFeatureContrast: Float = 18
+    /// 螺柱最小面积：凸台是实质性特征，小斑块不标
+    static let minStudArea = 8
+    /// 孔颜色窗：|特征均值 − 背景均值| < 30 才算"露出背景色的通孔"——
+    /// 纹理斑介于零件色与背景色之间，不满足此窗
+    static let holeBgWindow: Float = 30
 
     /// 从灰度图检测零件上的特征（孔类+螺柱类，按 x 排序稳定输出）。
     /// minArea：最小特征面积（可调）；thresholdOffset：分割阈值微调（传给分割）
@@ -85,12 +86,14 @@ enum HoleDetector {
         for idx in part { partSum += Double(grid[idx]) }
         let partMean = Float(partSum / Double(partArea))
 
-        // 自适应对比度门槛（真机"孔标注不好/漏标"根因之一：固定 40 把
-        // 深色零件+深色背景的真实孔全滤掉）：floor = max(18, 0.30×零件背景分离度)；
-        // 面积 < 8px 的微小特征要求更高对比（真实小孔对比度高，纹理噪点低）
+        // 严格判定（真机"零件上没有孔不要硬标"）：
+        // 通孔 = 露出背景色（|特征均值−背景均值| < 30）且对比度 ≥ 零件背景
+        // 分离度的 70%（真孔几乎全露出背景，纹理斑只偏一半）；
+        // 非背景色斑只有强凸起（对比 > 60 且面积 ≥ 8）才按螺柱标注。
+        // 宁可漏标，不可硬标——漏标用户可在模板编辑手动补 + 调小 minHoleArea
+        // 重新识别；误标只能手动删
         let partBgGap = abs(partMean - bgMean)
-        let contrastFloor = max(minFeatureContrast, 0.30 * partBgGap)
-        let tinyContrast = max(contrastFloor, 0.5 * partBgGap)
+        let holeContrast = max(20, 0.7 * partBgGap)
         // 特征面积上限 = 零件 5%（零件臂间的大缺口不是孔，描边应绕行而非标注）
         let maxFeatureArea = max(partArea * 5 / 100, minArea * 4)
 
@@ -123,13 +126,17 @@ enum HoleDetector {
                   cells.count < maxFeatureArea,  // 过大 = 零件臂间缺口，不是孔
                   minX > minPX + margin, maxX < maxPX - margin,
                   minY > minPY + margin, maxY < maxPY - margin else { continue }
-            // 对比度过滤（自适应）：微小特征要求更高对比——
-            // 真实小孔对比度高（背景透过），纹理噪点对比低被滤除
             let holeMean = Float(cells.reduce(0.0) { $0 + Double(grid[$1.y * width + $1.x]) } / Double(cells.count))
-            let neededContrast = cells.count < 8 ? tinyContrast : contrastFloor
-            guard abs(holeMean - partMean) >= neededContrast else { continue }
-            let cellMean = holeMean
-            let kind: DetectedHole.Kind = abs(cellMean - bgMean) < 50 ? .hole : .stud
+            let kind: DetectedHole.Kind
+            if abs(holeMean - bgMean) < holeBgWindow {
+                // 通孔候选：颜色≈背景，对比度须达零件背景分离度的 70%
+                guard abs(holeMean - partMean) >= holeContrast else { continue }
+                kind = .hole
+            } else {
+                // 非背景色被包围斑：只有强凸起按螺柱
+                guard abs(holeMean - partMean) > studContrast, cells.count >= minStudArea else { continue }
+                kind = .stud
+            }
             // 螺柱粘连递归对半拆分（真机"两个螺柱标注在一起"）：
             // 长宽比 > 1.8 沿长轴对半，半块仍细长再拆（最多 2 层）——
             // 两个/三个并排螺柱被桥接成一个分量时都能分开
@@ -185,7 +192,7 @@ enum HoleDetector {
                     }
                 }
             }
-            guard cells.count >= minArea,
+            guard cells.count >= max(minArea, minStudArea),
                   cells.count < maxFeatureArea,
                   minX > minPX + margin, maxX < maxPX - margin,
                   minY > minPY + margin, maxY < maxPY - margin else { continue }
