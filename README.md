@@ -99,7 +99,7 @@ xcodebuild -project AutoCheckAI.xcodeproj -scheme AutoCheckAI \
 | AppTests 全量（容器双模式/种子导入/分辨率门/vImage 金值对照/AI 管道 20 例） | ✅ 35/35（macOS CI，SHA 校验一致） |
 | 真实模型（检测） | ✅ PILOT 试点接入：`part-detector` 0.1.0-pilot（27 张试点图跑通流程；mAP50=0.94 为训练集同源评估，**非生产质量**；模型缺失时 App 明确提示并拒绝运行，绝不伪装识别成功） |
 | 真实模型（细分类） | ✅ part-classifier 试点接入（相似件 111~222 对 top-K 候选；留出集 top1=0.889/9 张，低于生产门槛 0.95，跑通流程用；unknown 类为合成背景占位） |
-| 轮廓比对（零训练真实算法） | ✅ Hu 不变矩 + Vision 轮廓 + 样张库（阈值按实现实测标定） |
+| 轮廓比对（零训练真实算法） | ✅ Hu 不变矩 + Vision 轮廓 + 样张库（阈值按实现实测标定）；0.8.1 起分割改多候选打分制 + 孔特征自适应对比度（27 张训练照片 + 参考设备截图照片离线评估，`tools/video-analysis/eval_pipeline_v2.py`） |
 | 真机验收 | ☐ 待 Mac（见 `Docs/iphone-device-testing.md` 与 `Docs/device-verification-checklist.md` 21 项清单） |
 
 > ⚠️ **演示模式声明**：App 默认运行"演示检测器"，按可选场景脚本生成检测输入，界面全程显示橙色"演示模式"横幅，历史记录带"演示"章，演示数据绝不与真实检测结果混淆。**规则引擎（装配判定）是真实完整实现**，与识别层完全分离。真实识别路径（PILOT 试点模型 / 轮廓比对）均为试点能力，详见上文与验证状态表。
