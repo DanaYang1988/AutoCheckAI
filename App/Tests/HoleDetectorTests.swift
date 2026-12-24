@@ -145,12 +145,71 @@ final class HoleDetectorTests: XCTestCase {
     }
 
     func testMinHoleAreaAdjustable() {
-        // 10×10 孔：默认最小面积 12 → 面积 100 通过 ✓；minArea=200 时被滤除
+        // 10×10 孔：默认最小面积 2 → 面积 100 通过 ✓；minArea=200 时被滤除
         let g = makeGrid(holes: [(50, 50, 10, 10)])
         let defaultResult = HoleDetector.detect(fromGray: g, width: size, height: size)
-        XCTAssertEqual(defaultResult.count, 1, "100 面积 > 默认 12 应检出")
+        XCTAssertEqual(defaultResult.count, 1, "100 面积 > 默认 2 应检出")
         let strictResult = HoleDetector.detect(fromGray: g, width: size, height: size, minArea: 200)
         XCTAssertTrue(strictResult.isEmpty, "最小孔面积调到 200 后 10×10 孔应被滤除")
+    }
+
+    func testThreeConnectedStudsAreSplit() {
+        // 三个 8×8 螺柱被两段 2×4 桥接 → 一个 38×8 分量（长宽比 4.75）
+        // 递归对半拆分应拆出三个特征（旧逻辑只拆一次会剩 1+2 粘连）
+        var g = makeGrid()
+        for y in 60..<68 {
+            for x in 40..<48 { g[y * size + x] = 120 }
+            for x in 55..<63 { g[y * size + x] = 120 }
+            for x in 70..<78 { g[y * size + x] = 120 }
+        }
+        for y in 62..<66 {
+            for x in 48..<50 { g[y * size + x] = 120 }
+            for x in 63..<65 { g[y * size + x] = 120 }
+        }
+        let features = HoleDetector.detect(fromGray: g, width: size, height: size)
+        XCTAssertEqual(features.count, 3, "三个被桥接的螺柱应拆分为三个特征")
+        XCTAssertTrue(features.allSatisfy { $0.kind == .stud })
+        XCTAssertEqual(features[0].center.x, 44.0 / 127, accuracy: 3.0 / 127)
+        XCTAssertEqual(features[1].center.x, 59.0 / 127, accuracy: 3.0 / 127)
+        XCTAssertEqual(features[2].center.x, 74.0 / 127, accuracy: 3.0 / 127)
+    }
+
+    func testLowContrastHoleOnSimilarBackgroundDetected() {
+        // 深零件 + 深背景（分离度小）：孔对比 35 < 旧固定门槛 40 会被漏掉；
+        // 自适应门槛 floor=18 应检出（真机"孔标注不好/feature 0/0"根因）
+        var g = [Float](repeating: 120, count: size * size)   // 中灰背景
+        for y in 20..<108 {                                    // 深灰零件
+            for x in 20..<108 { g[y * size + x] = 60 }
+        }
+        for y in 50..<62 {                                     // 孔（对比 35）
+            for x in 50..<62 { g[y * size + x] = 95 }
+        }
+        let features = HoleDetector.detect(fromGray: g, width: size, height: size)
+        XCTAssertEqual(features.count, 1, "低对比真实孔（35 ≥ 自适应 18）应检出")
+        XCTAssertEqual(features[0].kind, .hole)
+    }
+
+    func testTinyFeatureNeedsHighContrast() {
+        // 2×2 微小特征：低对比噪点（对比 30）应被滤除；高对比真实小孔应检出
+        // （微小特征对比要求 = max(floor, 0.5×零件背景分离度)，纹理噪点达不到）
+        var g = makeGrid()
+        for y in 40..<42 {
+            for x in 40..<42 { g[y * size + x] = 70 }   // 对比 30 噪点
+            for x in 80..<82 { g[y * size + x] = 220 }  // 对比 180 真实小孔
+        }
+        let features = HoleDetector.detect(fromGray: g, width: size, height: size)
+        XCTAssertEqual(features.count, 1, "低对比微小噪点应滤除，高对比小孔检出")
+        XCTAssertEqual(features[0].center.x, 81.0 / 127, accuracy: 2.0 / 127)
+    }
+
+    func testLargeEnclosedGapIsNotFeature() {
+        // 零件臂间的大缺口（面积 > 零件 5%）不是孔——描边应绕行而非标注
+        var g = makeGrid()
+        for y in 40..<88 {                                    // 40×48 大缺口
+            for x in 44..<84 { g[y * size + x] = 220 }
+        }
+        let features = HoleDetector.detect(fromGray: g, width: size, height: size)
+        XCTAssertTrue(features.isEmpty, "零件臂间缺口不是孔特征")
     }
 
     // MARK: - 模板比对

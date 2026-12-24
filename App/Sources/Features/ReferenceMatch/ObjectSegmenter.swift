@@ -271,85 +271,111 @@ enum ObjectSegmenter {
         return grid.map { abs($0 - median) < tolerance || abs($0 - 114) < 8 }
     }
 
-    /// 目标掩码 + 最大连通域（供描边与孔检测共用）。
-    /// 首选背景颜色模型（抗干扰最强）→ 自适应阈值 → Otsu；
-    /// 目标分量面积异常（<1% 或 >90% 画布）换下一路径。
+    /// 目标掩码 + 目标连通域（供描边与孔检测共用）。
+    /// 多候选打分选择（真机 27 张照片零件占比 4.5%~89% 乱跳的修复）：
+    /// 三条分割路径（背景颜色模型 → 自适应 → Otsu）×（暗类/亮类）各取
+    /// 前 3 大连通域，按"尺寸高斯 × 中心接近 − 触边惩罚"打分取最优——
+    /// 不再盲信"最大连通域"（背景纹理团块往往最大）。
     /// thresholdOffset：阈值微调（负=更敏感，用户可调，每零件独立）。
     static func objectMask(fromGray grid: [Float], width: Int, height: Int, thresholdOffset: Float = 0) -> (mask: [Bool], component: Set<Int>)? {
         guard width > 2, height > 2, grid.count == width * height else { return nil }
+        let total = width * height
 
-        func validate(_ mask: [Bool]) -> (mask: [Bool], component: Set<Int>)? {
-            guard let component = largestComponent(mask, width: width, height: height),
-                  !component.isEmpty else { return nil }
-            let ratio = Double(component.count) / Double(width * height)
-            guard ratio > 0.01, ratio < 0.9 else { return nil }
-            return (mask, component)
+        var bestScore = -Double.greatestFiniteMagnitude
+        var best: (mask: [Bool], component: Set<Int>)?
+
+        func consider(_ mask: [Bool]) {
+            for component in topComponents(mask, width: width, height: height, maxCount: 3) {
+                let score = componentScore(component, width: width, height: height)
+                if score > bestScore {
+                    bestScore = score
+                    // 掩码只保留胜出分量——其他同类别物体不干扰孔检测
+                    // （背景 = 分量以外的一切）
+                    var componentMask = [Bool](repeating: false, count: total)
+                    for idx in component { componentMask[idx] = true }
+                    best = (componentMask, component)
+                }
+            }
         }
 
         // 1) 背景颜色模型：非背景分量 = 目标候选
         let bgModel = backgroundModelMask(fromGray: grid, width: width, height: height)
         if !bgModel.isEmpty {
-            let candidate = bgModel.map { !$0 }
-            if let result = validate(candidate) {
-                return result
-            }
+            consider(bgModel.map { !$0 })
         }
-
-        func resolve(_ dark: [Bool]) -> (mask: [Bool], component: Set<Int>)? {
-            let darkTouchesBorder = touchesBorder(dark, width: width, height: height)
-            let light = dark.map { !$0 }
-            let lightTouchesBorder = touchesBorder(light, width: width, height: height)
-
-            // 目标类判定（真机"边缘范围太小，没有包含整个零件"根因）：
-            // 旧规则"触边类=背景"在零件占满画面时失效（零件触边被误判背景）。
-            // 新规则：中心区域 9 点采样多数决（拍摄对准零件；多点采样避免
-            // 中心恰在孔上误判）；兜底：不触边的类；再兜底：面积更大的类。
-            var objectClass: [Bool]
-            let cx = width / 2, cy = height / 2
-            // 采样半径 min/8：太小会漏过小零件，太大（曾用 min/3）会越出零件
-            // 到背景上（CI 测试暴露：60% 宽度的零件被判反）
-            let radius = max(min(width, height) / 8, 1)
-            let samples: [(Int, Int)] = [
-                (cx, cy), (cx - radius, cy), (cx + radius, cy),
-                (cx, cy - radius), (cx, cy + radius),
-                (cx - radius, cy - radius), (cx + radius, cy - radius),
-                (cx - radius, cy + radius), (cx + radius, cy + radius)
-            ]
-            let darkVotes = samples.reduce(0) { count, point in
-                let x = min(max(point.0, 0), width - 1)
-                let y = min(max(point.1, 0), height - 1)
-                return count + (dark[y * width + x] ? 1 : 0)
-            }
-            if darkVotes >= 5 {
-                objectClass = dark
-            } else if darkVotes <= 4 {
-                objectClass = light
-            } else if !darkTouchesBorder {
-                objectClass = dark
-            } else if !lightTouchesBorder {
-                objectClass = light
-            } else {
-                let darkCount = dark.reduce(0) { $0 + ($1 ? 1 : 0) }
-                objectClass = darkCount >= width * height / 2 ? dark : light
-            }
-            guard let component = largestComponent(objectClass, width: width, height: height),
-                  !component.isEmpty else { return nil }
-            // 目标超过画布 90% = 无有效分割（如纯色图整幅被判为目标，CI 暴露）
-            guard component.count < width * height * 9 / 10 else { return nil }
-            return (objectClass, component)
-        }
-
-        // 自适应阈值路径
+        // 2) 自适应阈值（暗类/亮类都作为候选，中心采样多数决改为打分制）
         let adaptive = adaptiveMask(fromGray: grid, width: width, height: height, offset: thresholdOffset)
-        if let adaptiveResult = resolve(adaptive) {
-            let ratio = Double(adaptiveResult.component.count) / Double(width * height)
-            if ratio > 0.01, ratio < 0.9 {
-                return adaptiveResult
-            }
-        }
-        // Otsu 兜底
+        consider(adaptive)
+        consider(adaptive.map { !$0 })
+        // 3) Otsu 兜底
         let otsuDark = binarize(grid, threshold: otsuThreshold(grid))
-        return resolve(otsuDark)
+        consider(otsuDark)
+        consider(otsuDark.map { !$0 })
+
+        return best
+    }
+
+    /// 分量打分：尺寸高斯（峰值 25% 画布，σ=10%）× 中心接近 − 触边惩罚。
+    /// 拍摄对准零件（中心近）、零件多为中景比例；背景团块往往过大/过小/
+    /// 贴边。触边大分量（>45%）是特写零件（轻罚），小分量贴边是干扰物（重罚）。
+    static func componentScore(_ component: Set<Int>, width: Int, height: Int) -> Double {
+        let total = Double(width * height)
+        let area = Double(component.count)
+        guard area >= total * 0.005, area <= total * 0.92 else { return -Double.greatestFiniteMagnitude }
+        var minX = width, maxX = 0, minY = height, maxY = 0
+        for idx in component {
+            let x = idx % width, y = idx / width
+            minX = min(minX, x); maxX = max(maxX, x)
+            minY = min(minY, y); maxY = max(maxY, y)
+        }
+        let cx = Double(minX + maxX) / 2 / Double(width)
+        let cy = Double(minY + maxY) / 2 / Double(height)
+        let centerDist = ((cx - 0.5) * (cx - 0.5) + (cy - 0.5) * (cy - 0.5)).squareRoot()
+        let ratio = area / total
+        let d = ratio - 0.25
+        let sizeScore = exp(-(d * d) / (2 * 0.10 * 0.10))
+        var borderPenalty = 0.0
+        if touchesBorderSet(component, width: width, height: height) {
+            borderPenalty = ratio > 0.45 ? 0.15 : 0.5
+        }
+        return sizeScore * (1.0 - centerDist) - borderPenalty
+    }
+
+    /// 前 N 大连通域（面积降序）
+    static func topComponents(_ mask: [Bool], width: Int, height: Int, maxCount: Int) -> [Set<Int>] {
+        guard mask.count == width * height else { return [] }
+        var visited = [Bool](repeating: false, count: mask.count)
+        var components: [Set<Int>] = []
+        for start in 0..<mask.count where mask[start] && !visited[start] {
+            var component: Set<Int> = []
+            var queue = [start]
+            visited[start] = true
+            while let idx = queue.popLast() {
+                component.insert(idx)
+                let x = idx % width, y = idx / width
+                for (dx, dy) in [(0, 1), (0, -1), (1, 0), (-1, 0)] {
+                    let nx = x + dx, ny = y + dy
+                    guard nx >= 0, nx < width, ny >= 0, ny < height else { continue }
+                    let n = ny * width + nx
+                    if mask[n], !visited[n] {
+                        visited[n] = true
+                        queue.append(n)
+                    }
+                }
+            }
+            components.append(component)
+        }
+        components.sort { $0.count > $1.count }
+        return Array(components.prefix(maxCount))
+    }
+
+    /// 分量是否接触画布边缘（Set 版）
+    static func touchesBorderSet(_ component: Set<Int>, width: Int, height: Int) -> Bool {
+        for idx in component {
+            let x = idx % width, y = idx / width
+            if x == 0 || x == width - 1 || y == 0 || y == height - 1 { return true }
+        }
+        return false
     }
 
     /// 该类是否接触画布边缘（BFS）
@@ -380,32 +406,6 @@ enum ObjectSegmenter {
             }
         }
         return visited.contains(true)
-    }
-
-    /// 最大连通域（返回成员下标集合；空返回 nil）
-    static func largestComponent(_ mask: [Bool], width: Int, height: Int) -> Set<Int>? {
-        var visited = [Bool](repeating: false, count: mask.count)
-        var best: Set<Int> = []
-        for start in 0..<mask.count where mask[start] && !visited[start] {
-            var component: Set<Int> = []
-            var queue = [start]
-            visited[start] = true
-            while let idx = queue.popLast() {
-                component.insert(idx)
-                let x = idx % width, y = idx / width
-                for (dx, dy) in [(0, 1), (0, -1), (1, 0), (-1, 0)] {
-                    let nx = x + dx, ny = y + dy
-                    guard nx >= 0, nx < width, ny >= 0, ny < height else { continue }
-                    let n = ny * width + nx
-                    if mask[n], !visited[n] {
-                        visited[n] = true
-                        queue.append(n)
-                    }
-                }
-            }
-            if component.count > best.count { best = component }
-        }
-        return best.isEmpty ? nil : best
     }
 
     /// 边界成员（4 邻域存在非成员）

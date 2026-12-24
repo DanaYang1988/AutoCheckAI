@@ -29,14 +29,16 @@ enum HoleDetector {
         }
     }
 
-    /// 孔分量最小面积（画布 128×128 下的像素数，默认 4；每零件可调——
-    /// 用户要求"不管多小的特征都单独标注"，4 为噪点底线，可下调到 2）
-    static let defaultMinHoleArea = 4
+    /// 孔分量最小面积（画布 128×128 下的像素数，默认 2；每零件可调——
+    /// 用户要求"不管多小的特征都单独标注"；5mm 小孔在 128 画布上只有 ~2px，
+    /// 4 会把真实小孔滤掉。噪点靠对比度门槛 + 轮廓多边形过滤兜底）
+    static let defaultMinHoleArea = 2
     /// 螺柱对比阈值：|像素 − 零件均值| 超过该值视为凸台特征（顶面反光/底部阴影）
     static let studContrast: Float = 60
-    /// 特征对比度下限：|特征均值 − 零件均值| ≥ 40 才算特征——
-    /// 真实孔/螺柱与零件表面差异大，纹理噪点对比弱（真机"222 旁边噪点太多"）
-    static let minFeatureContrast: Float = 40
+    /// 特征对比度基础下限：|特征均值 − 零件均值| ≥ 18 才算特征（兜底值；
+    /// 实际阈值自适应 = max(18, 0.30×|零件均值−背景均值|)——
+    /// 真实孔对比度接近"零件与背景分离度"，纹理噪点远小于它）
+    static let minFeatureContrast: Float = 18
 
     /// 从灰度图检测零件上的特征（孔类+螺柱类，按 x 排序稳定输出）。
     /// minArea：最小特征面积（可调）；thresholdOffset：分割阈值微调（传给分割）
@@ -83,6 +85,15 @@ enum HoleDetector {
         for idx in part { partSum += Double(grid[idx]) }
         let partMean = Float(partSum / Double(partArea))
 
+        // 自适应对比度门槛（真机"孔标注不好/漏标"根因之一：固定 40 把
+        // 深色零件+深色背景的真实孔全滤掉）：floor = max(18, 0.30×零件背景分离度)；
+        // 面积 < 8px 的微小特征要求更高对比（真实小孔对比度高，纹理噪点低）
+        let partBgGap = abs(partMean - bgMean)
+        let contrastFloor = max(minFeatureContrast, 0.30 * partBgGap)
+        let tinyContrast = max(contrastFloor, 0.5 * partBgGap)
+        // 特征面积上限 = 零件 5%（零件臂间的大缺口不是孔，描边应绕行而非标注）
+        let maxFeatureArea = max(partArea * 5 / 100, minArea * 4)
+
         // 1) 孔/表面特征：被包围的背景连通域（形状不限——方孔/椭圆孔/不规则孔均可）
         var visited = [Bool](repeating: false, count: background.count)
         for start in 0..<background.count where background[start] && !visited[start] {
@@ -109,30 +120,28 @@ enum HoleDetector {
             }
             guard !touchesBorder,
                   cells.count >= minArea,
-                  cells.count < partArea / 2,  // 过大 = 不是孔（如零件断裂）
+                  cells.count < maxFeatureArea,  // 过大 = 零件臂间缺口，不是孔
                   minX > minPX + margin, maxX < maxPX - margin,
                   minY > minPY + margin, maxY < maxPY - margin else { continue }
-            // 对比度过滤：与零件表面颜色差异 ≥ 40 灰阶（纹理噪点对比弱被滤除）
+            // 对比度过滤（自适应）：微小特征要求更高对比——
+            // 真实小孔对比度高（背景透过），纹理噪点对比低被滤除
             let holeMean = Float(cells.reduce(0.0) { $0 + Double(grid[$1.y * width + $1.x]) } / Double(cells.count))
-            guard abs(holeMean - partMean) >= minFeatureContrast else { continue }
-            // 长条分量拆分（两个螺柱被桥接成一个分量——真机"两个螺柱标注在一起"）：
-            // 包围盒长宽比 > 2.5 且面积 ≥ 2×最小面积 → 沿长轴对半切成两个特征
-            let width_ = maxX - minX + 1
-            let height_ = maxY - minY + 1
-            let cellMean = Float(cells.reduce(0.0) { $0 + Double(grid[$1.y * width + $1.x]) } / Double(cells.count))
+            let neededContrast = cells.count < 8 ? tinyContrast : contrastFloor
+            guard abs(holeMean - partMean) >= neededContrast else { continue }
+            let cellMean = holeMean
             let kind: DetectedHole.Kind = abs(cellMean - bgMean) < 50 ? .hole : .stud
-            let aspect = Double(max(width_, height_)) / Double(max(min(width_, height_), 1))
-            // 仅螺柱类拆分（长条形孔/不规则孔是合法特征，不能误切）
-            if kind == .stud, aspect > 2.5, cells.count >= minArea * 2 {
-                let halfA = cells.filter { width_ >= height_ ? $0.x < minX + width_ / 2 : $0.y < minY + height_ / 2 }
-                let halfB = cells.filter { width_ >= height_ ? $0.x >= minX + width_ / 2 : $0.y >= minY + height_ / 2 }
-                for half in [halfA, halfB] where half.count >= minArea {
-                    let hx = Double(half.reduce(0) { $0 + $1.x }) / Double(half.count)
-                    let hy = Double(half.reduce(0) { $0 + $1.y }) / Double(half.count)
+            // 螺柱粘连递归对半拆分（真机"两个螺柱标注在一起"）：
+            // 长宽比 > 1.8 沿长轴对半，半块仍细长再拆（最多 2 层）——
+            // 两个/三个并排螺柱被桥接成一个分量时都能分开
+            if kind == .stud {
+                let pieces = splitStudCells(cells, minArea: minArea, depth: 0)
+                for piece in pieces {
+                    let hx = Double(piece.reduce(0) { $0 + $1.x }) / Double(piece.count)
+                    let hy = Double(piece.reduce(0) { $0 + $1.y }) / Double(piece.count)
                     features.append(DetectedHole(
                         center: CGPoint(x: hx / Double(width - 1), y: hy / Double(height - 1)),
-                        relativeArea: Double(half.count) / Double(partArea),
-                        radius: sqrt(Double(half.count) / Double.pi) / Double(width - 1),
+                        relativeArea: Double(piece.count) / Double(partArea),
+                        radius: sqrt(Double(piece.count) / Double.pi) / Double(width - 1),
                         kind: kind
                     ))
                 }
@@ -177,20 +186,49 @@ enum HoleDetector {
                 }
             }
             guard cells.count >= minArea,
-                  cells.count < partArea / 2,
+                  cells.count < maxFeatureArea,
                   minX > minPX + margin, maxX < maxPX - margin,
                   minY > minPY + margin, maxY < maxPY - margin else { continue }
-            let cx = Double(cells.reduce(0) { $0 + $1.x }) / Double(cells.count)
-            let cy = Double(cells.reduce(0) { $0 + $1.y }) / Double(cells.count)
-            features.append(DetectedHole(
-                center: CGPoint(x: cx / Double(width - 1), y: cy / Double(height - 1)),
-                relativeArea: Double(cells.count) / Double(partArea),
-                radius: sqrt(Double(cells.count) / Double.pi) / Double(width - 1),
-                kind: .stud
-            ))
+            for piece in splitStudCells(cells, minArea: minArea, depth: 0) {
+                let cx = Double(piece.reduce(0) { $0 + $1.x }) / Double(piece.count)
+                let cy = Double(piece.reduce(0) { $0 + $1.y }) / Double(piece.count)
+                features.append(DetectedHole(
+                    center: CGPoint(x: cx / Double(width - 1), y: cy / Double(height - 1)),
+                    relativeArea: Double(piece.count) / Double(partArea),
+                    radius: sqrt(Double(piece.count) / Double.pi) / Double(width - 1),
+                    kind: .stud
+                ))
+            }
         }
 
         return features.sorted { $0.center.x < $1.center.x }
+    }
+
+    /// 螺柱粘连递归对半拆分：包围盒长宽比 > 1.8 且面积 ≥ 3×最小面积时
+    /// 沿长轴对半切开，半块仍满足条件再切（最多 2 层）——两个/三个
+    /// 并排螺柱被桥接成一个分量时全部拆开；不可拆返回整块。
+    static func splitStudCells(_ cells: [(x: Int, y: Int)], minArea: Int, depth: Int) -> [[(x: Int, y: Int)]] {
+        guard depth <= 2, cells.count >= minArea * 3 else { return [cells] }
+        var minX = Int.max, maxX = 0, minY = Int.max, maxY = 0
+        for c in cells {
+            minX = min(minX, c.x); maxX = max(maxX, c.x)
+            minY = min(minY, c.y); maxY = max(maxY, c.y)
+        }
+        let fw = maxX - minX + 1, fh = maxY - minY + 1
+        let aspect = Double(max(fw, fh)) / Double(max(min(fw, fh), 1))
+        guard aspect > 1.8 else { return [cells] }
+        var halfA: [(x: Int, y: Int)] = []
+        var halfB: [(x: Int, y: Int)] = []
+        if fw >= fh {
+            let mid = (minX + maxX + 1) / 2
+            for c in cells { (c.x < mid ? halfA : halfB).append(c) }
+        } else {
+            let mid = (minY + maxY + 1) / 2
+            for c in cells { (c.y < mid ? halfA : halfB).append(c) }
+        }
+        guard !halfA.isEmpty, !halfB.isEmpty else { return [cells] }
+        return splitStudCells(halfA, minArea: minArea, depth: depth + 1)
+            + splitStudCells(halfB, minArea: minArea, depth: depth + 1)
     }
 
     /// 边界周长（4 邻域：成员数×4 − 相邻对数×2，用于圆度）

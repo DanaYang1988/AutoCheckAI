@@ -137,4 +137,57 @@ final class ObjectSegmenterTests: XCTestCase {
         center[9] = true
         XCTAssertFalse(ObjectSegmenter.touchesBorder(center, width: 4, height: 4))
     }
+
+    func testCenteredPartBeatsBiggerBorderNoise() {
+        // 多候选打分（真机"最大连通域=背景团块"根因）：
+        // 贴边的大干扰斑面积更大，旧"只取最大连通域"会选它；
+        // 打分制应选中心的小零件（触边惩罚 + 中心接近）
+        var g = [Float](repeating: 20, count: size * size)   // 暗背景
+        for y in 2..<52 {                                     // 大亮干扰斑（贴边，45×50）
+            for x in 2..<47 { g[y * size + x] = 180 }
+        }
+        for y in 50..<90 {                                    // 亮零件（中心偏右下，40×40）
+            for x in 50..<90 { g[y * size + x] = 200 }
+        }
+        let outline = ObjectSegmenter.outline(fromGray: g, width: size, height: size)
+        XCTAssertNotNil(outline, "打分制应选出中心零件而非贴边干扰斑")
+        let xs = outline!.map(\.x), ys = outline!.map(\.y)
+        XCTAssertEqual(xs.min()!, 49.5 / 127, accuracy: 1.5 / 127, "轮廓应贴合零件而非干扰斑")
+        XCTAssertEqual(xs.max()!, 89.5 / 127, accuracy: 1.5 / 127)
+        XCTAssertEqual(ys.min()!, 49.5 / 127, accuracy: 1.5 / 127)
+        XCTAssertEqual(ys.max()!, 89.5 / 127, accuracy: 1.5 / 127)
+    }
+
+    func testOffCenterPartStillSelected() {
+        // 零件不在画面中心（手持拍摄偏移）——打分制按"中心接近"排序仍应选中
+        // （旧中心 9 点采样多数决在零件占画布一角时会误判类别）
+        var g = [Float](repeating: 220, count: size * size)
+        for y in 15..<55 {                                     // 暗零件在左上角
+            for x in 15..<55 { g[y * size + x] = 30 }
+        }
+        let outline = ObjectSegmenter.outline(fromGray: g, width: size, height: size)
+        XCTAssertNotNil(outline, "偏角零件也应被选中")
+        let xs = outline!.map(\.x), ys = outline!.map(\.y)
+        XCTAssertEqual(xs.min()!, 14.5 / 127, accuracy: 1.5 / 127)
+        XCTAssertEqual(xs.max()!, 54.5 / 127, accuracy: 1.5 / 127)
+        XCTAssertEqual(ys.min()!, 14.5 / 127, accuracy: 1.5 / 127)
+        XCTAssertEqual(ys.max()!, 54.5 / 127, accuracy: 1.5 / 127)
+    }
+
+    func testTopComponentsReturnsByArea() {
+        // 三个不相连方块：topComponents 应按面积降序返回
+        var mask = [Bool](repeating: false, count: 32 * 32)
+        func fill(_ x0: Int, _ y0: Int, _ w: Int, _ h: Int) {
+            for y in y0..<(y0 + h) {
+                for x in x0..<(x0 + w) { mask[y * 32 + x] = true }
+            }
+        }
+        fill(2, 2, 3, 3)    // 9
+        fill(10, 10, 8, 8)  // 64
+        fill(25, 25, 4, 4)  // 16
+        let top = ObjectSegmenter.topComponents(mask, width: 32, height: 32, maxCount: 2)
+        XCTAssertEqual(top.count, 2)
+        XCTAssertEqual(top[0].count, 64, "最大连通域应排第一")
+        XCTAssertEqual(top[1].count, 16)
+    }
 }

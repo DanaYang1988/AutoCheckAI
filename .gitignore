@@ -26,3 +26,4 @@ Desktop.ini
 # 本地 CI 产物下载目录（勿入库）
 ipa-*/
 ci-artifacts/
+__pycache__/
