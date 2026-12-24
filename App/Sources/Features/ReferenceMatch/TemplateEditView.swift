@@ -147,7 +147,9 @@ struct TemplateEditView: View {
                 Text("template.edit.minHoleArea")
                     .font(.caption.bold())
                     .foregroundStyle(AppTheme.primaryDark)
-                Stepper(value: $minHoleArea, in: 8...100, step: 4) {
+                // 范围 2...200：默认 6（防硬标）；零件真有极小孔时调到 2 重新识别
+                // （0.8.3 起默认值 6 低于旧下限 8，范围下限必须跟上）
+                Stepper(value: $minHoleArea, in: 2...200, step: 4) {
                     Text("\(Int(minHoleArea))")
                         .font(.caption.monospacedDigit())
                 }
