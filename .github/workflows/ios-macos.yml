@@ -55,3 +55,34 @@ jobs:
           done
           echo "===== App 打点输出（xcodebuild 日志中的 [AutoCheckAI] 行）====="
           exit 1
+
+      # 测试全绿后顺手导出未签名 IPA（爱思助手本机签名装真机）——
+      # 与 Export IPA (manual) 同款步骤，省一次 runner 排队；签名完全在用户本机完成
+      - name: Archive (unsigned)
+        if: steps.tests.outcome == 'success'
+        run: |
+          xcodebuild -project AutoCheckAI.xcodeproj \
+            -scheme AutoCheckAI \
+            -configuration Release \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            archive \
+            -archivePath build/AutoCheckAI.xcarchive
+
+      - name: Package unsigned IPA
+        if: steps.tests.outcome == 'success'
+        run: |
+          mkdir -p Payload
+          cp -R build/AutoCheckAI.xcarchive/Products/Applications/AutoCheckAI.app Payload/
+          zip -r -q AutoCheckAI-unsigned.ipa Payload
+
+      - name: Upload IPA artifact
+        if: steps.tests.outcome == 'success'
+        uses: actions/upload-artifact@v4
+        with:
+          name: AutoCheckAI-unsigned-ipa
+          path: AutoCheckAI-unsigned.ipa
+          retention-days: 7
