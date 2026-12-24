@@ -9,7 +9,7 @@ import Vision
 /// 注意：这是真实算法比对，不是演示脚本——结果页显示相似度数值。
 struct ReferenceMatchService: Sendable {
     /// 从图像提取轮廓点（同步实现）。
-    /// 优先自适应阈值分割描边（最大连通域边界——工业件与背景对比明显时
+    /// 优先阈值分割描边（多候选打分选最优分量——工业件与背景对比明显时
     /// 远比 Vision 轮廓准确，真机"不能准确描边"的修复）；
     /// 分割失败退回 Vision 轮廓（选择器 + 最长子路径兜底）。
     static func extractContourPoints(from pixelBuffer: CVPixelBuffer, thresholdOffset: Float = 0) throws -> [CGPoint] {

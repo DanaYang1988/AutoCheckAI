@@ -1,8 +1,9 @@
 import Foundation
 
 /// 阈值分割描边（纯数组运算，CI 可测）：
-/// Otsu 二值化 → 与画布边缘连通的一类视为背景 → 另一类最大连通域 →
-/// 边界点按质心角排序成轮廓（归一化、左上原点）。
+/// 背景颜色模型/自适应/Otsu 三路径二值化 → 暗类/亮类前 3 大连通域
+/// 按"尺寸高斯×中心接近−触边惩罚"打分选最优分量 →
+/// 行进方块提取边界轮廓（归一化、左上原点）。
 /// 用于替代/兜底 Vision 轮廓：工业件与背景对比明显时，分割描边远比
 /// Vision 的泛化轮廓准确（真机反馈"不能准确描边"）。
 enum ObjectSegmenter {
@@ -48,7 +49,7 @@ enum ObjectSegmenter {
         guard width > 2, height > 2, grid.count == width * height else { return nil }
         let total = width * height
 
-        // 1. 目标掩码 + 最大连通域（自适应阈值 → 触边类=背景 → 最大连通域）
+        // 1. 目标掩码 + 打分制选最优分量（三路径×暗亮类多候选，见 objectMask）
         guard let (objectClass, component) = objectMask(fromGray: grid, width: width, height: height, thresholdOffset: thresholdOffset) else { return nil }
 
         // 5. 轮廓提取：行进方块（marching squares）——在 0.5 格边界处精确贴合
