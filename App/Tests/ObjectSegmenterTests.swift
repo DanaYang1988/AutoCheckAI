@@ -143,8 +143,8 @@ final class ObjectSegmenterTests: XCTestCase {
         // 贴边的大干扰斑面积更大，旧"只取最大连通域"会选它；
         // 打分制应选中心的小零件（触边惩罚 + 中心接近）
         var g = [Float](repeating: 20, count: size * size)   // 暗背景
-        for y in 2..<52 {                                     // 大亮干扰斑（贴边，45×50）
-            for x in 2..<47 { g[y * size + x] = 180 }
+        for y in 0..<50 {                                     // 大亮干扰斑（贴左上角边，45×50）
+            for x in 0..<45 { g[y * size + x] = 180 }
         }
         for y in 50..<90 {                                    // 亮零件（中心偏右下，40×40）
             for x in 50..<90 { g[y * size + x] = 200 }
