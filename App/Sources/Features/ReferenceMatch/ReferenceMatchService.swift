@@ -243,7 +243,7 @@ struct ReferenceMatchService: Sendable {
         let score = weightedAverage { $0.score }
         let contourSimilarity = weightedAverage { $0.contourSimilarity }
         let imageSimilarity = weightedAverage { $0.imageSimilarity }
-        let thresholdScore = results.map(\.thresholdScore).max() ?? 400
+        let thresholdScore = results.map { $0.thresholdScore }.max() ?? 400
         let verdict = verdict(score: score, thresholdScore: thresholdScore)
         // 最可疑样张：权重 × 分数最大
         let worstIndex = results.indices.max { a, b in

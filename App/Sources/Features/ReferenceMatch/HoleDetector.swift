@@ -228,10 +228,14 @@ enum HoleDetector {
         var halfB: [(x: Int, y: Int)] = []
         if fw >= fh {
             let mid = (minX + maxX + 1) / 2
-            for c in cells { (c.x < mid ? halfA : halfB).append(c) }
+            for c in cells {
+                if c.x < mid { halfA.append(c) } else { halfB.append(c) }
+            }
         } else {
             let mid = (minY + maxY + 1) / 2
-            for c in cells { (c.y < mid ? halfA : halfB).append(c) }
+            for c in cells {
+                if c.y < mid { halfA.append(c) } else { halfB.append(c) }
+            }
         }
         guard !halfA.isEmpty, !halfB.isEmpty else { return [cells] }
         return splitStudCells(halfA, minArea: minArea, depth: depth + 1)
