@@ -25,7 +25,8 @@ final class SampleFusionTests: XCTestCase {
         let (fused, worstIndex) = ReferenceMatchService.fuse(results: [(a, 400), (b, 400)])
         // 融合分 = (400×0.36 + 200×0.64) / 1.0 = 272
         XCTAssertEqual(fused.score, 272.0, accuracy: 0.5, "加权平均差异分")
-        XCTAssertEqual(fused.similarity, 1 - 272.0 / 1000, accuracy: 0.001)
+        let expectedSimilarity: Double = 1.0 - 272.0 / 1000.0
+        XCTAssertEqual(fused.similarity, expectedSimilarity, accuracy: 0.001)
         XCTAssertEqual(fused.thresholdScore, 400)
         // 272 ≥ 0.6×400=240 → 复核
         XCTAssertEqual(fused.verdict, .review)
@@ -57,7 +58,10 @@ final class SampleFusionTests: XCTestCase {
         let bad = outcome(score: 500, similarity: 0.5)
         let (fused, _) = ReferenceMatchService.fuse(results: [(good1, 400), (good2, 400), (bad, 400)])
         // 权重：0.7225 / 0.6724 / 0.25；bad 权重仅 15%
-        let expected = (150 * 0.7225 + 180 * 0.6724 + 500 * 0.25) / (0.7225 + 0.6724 + 0.25)
+        let w1: Double = 0.7225
+        let w2: Double = 0.6724
+        let w3: Double = 0.25
+        let expected: Double = (150.0 * w1 + 180.0 * w2 + 500.0 * w3) / (w1 + w2 + w3)
         XCTAssertEqual(fused.score, expected, accuracy: 1.0)
         XCTAssertEqual(fused.verdict, .ok, "低相似样张被稀释，不误报")
     }
